@@ -35,9 +35,12 @@ Camera ──/image_front──► gesture_node ──/gesture (Int32)──► 
 | 3 | `Left` | Sang trái | 0 (chưa gắn chuyển động) |
 | 4 | `Right` | Sang phải | 0 (chưa gắn chuyển động) |
 | 5 | `None` | Không có lệnh / không đủ tin cậy | 0 |
+| 6 | `Start` | Bắt đầu (thêm 16/12/2026) | 0 (chưa gắn chuyển động) |
+| 7 | `End` | Kết thúc (thêm 16/12/2026) | 0 (chưa gắn chuyển động) |
 
 Nguồn của bảng: `GESTURE_IDS` trong `human_detection/gesture/command_filter.py`.
-Bảng này **cố định** và trùng thứ tự `CLASS_NAMES` lúc train model 5 lớp (đã bỏ `FollowMe`).
+Bảng này **cố định**: 0..5 giữ nguyên như bản 5 lớp; `Start`/`End` của model 7 lớp lấy số 6, 7 (sau `None`)
+nên bên nhận cũ không phải sửa. Số trên topic không trùng chỉ số lớp trong model (`Start` là lớp 5 của model).
 Thêm cử chỉ mới thì thêm vào cuối model và cuối bảng, rồi báo lại backend.
 
 ## 3. Các topic khác
@@ -70,7 +73,7 @@ Thêm cử chỉ mới thì thêm vào cuối model và cuối bảng, rồi bá
 
 ```bash
 ros2 topic list
-ros2 topic echo /gesture            # data: 0..5
+ros2 topic echo /gesture            # data: 0..7
 ros2 topic echo /gesture/name
 ros2 topic hz /gesture/raw          # cần khoảng ≥ 10 Hz
 ros2 topic info /gesture -v         # xem kiểu và QoS
@@ -89,7 +92,7 @@ ros2 launch rosbridge_server rosbridge_websocket_launch.xml   # ws://<robot_ip>:
 // roslibjs
 const ros = new ROSLIB.Ros({ url: 'ws://<robot_ip>:9090' });
 
-const GESTURES = ['MoveForward', 'Halt', 'MoveInReverse', 'Left', 'Right', 'None'];
+const GESTURES = ['MoveForward', 'Halt', 'MoveInReverse', 'Left', 'Right', 'None', 'Start', 'End'];
 
 new ROSLIB.Topic({ ros, name: '/gesture', messageType: 'std_msgs/Int32' })
   .subscribe(msg => console.log(msg.data, GESTURES[msg.data]));
@@ -102,7 +105,7 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import Int32
 
-GESTURES = ['MoveForward', 'Halt', 'MoveInReverse', 'Left', 'Right', 'None']
+GESTURES = ['MoveForward', 'Halt', 'MoveInReverse', 'Left', 'Right', 'None', 'Start', 'End']
 
 class GestureListener(Node):
     def __init__(self):

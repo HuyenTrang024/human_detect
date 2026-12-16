@@ -5,7 +5,7 @@ gesture_node:
 
     # Duong dan model. De trong -> dung file trong models/ cua package
     yolo_model_path: ""        # models/best.pt                    (YOLO tim nguoi)
-    gesture_model_path: ""     # models/ddnet_gesture.pt           (DD-Net, 5 cu chi: MoveForward Halt MoveInReverse Left Right)
+    gesture_model_path: ""     # models/ddnet_gesture.pt           (DD-Net, 7 cu chi: MoveForward Halt MoveInReverse Left Right Start End; ban 5 lop cu: models/ddnet_gesture_v3_5cls.pt.bak)
     pose_model_path: ""        # models/pose_landmarker_lite.task  (MediaPipe Pose)
 
     # false = bo YOLO, coi ca khung hinh la nguoi (nhanh hon nhung khac luc train)

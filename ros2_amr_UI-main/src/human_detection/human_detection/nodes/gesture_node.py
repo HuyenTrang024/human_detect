@@ -7,9 +7,10 @@ Pipeline (giống Human Detection/Human Detection/gesture_recognizer.py):
 
 Subscribe : /image_front              (sensor_msgs/Image, bgr8)
 Publish   : /gesture                  (std_msgs/Int32) số hiệu lệnh đã lọc: 0 MoveForward, 1 Halt, 2 MoveInReverse,
-                                        3 Left, 4 Right, 5 None (không có lệnh) (bảng GESTURE_IDS trong command_filter.py)
+                                        3 Left, 4 Right, 5 None (không có lệnh), 6 Start, 7 End
+                                        (bảng GESTURE_IDS trong command_filter.py)
             /gesture/name             (std_msgs/String) tên của lệnh trên, để đọc/debug
-            /gesture/raw              (std_msgs/String, JSON) dự đoán thô của model + xác suất 5 lớp
+            /gesture/raw              (std_msgs/String, JSON) dự đoán thô của model + xác suất mọi lớp của model
             /gesture/person           (vision_msgs/Detection2DArray) khung người đang được theo dõi (0 hoặc 1 người)
             /people/tracks            (vision_msgs/Detection2DArray) MỌI người trong khung, det.id = track_id
                                       (ByteTrack); chỉ khi enable_tracking = true

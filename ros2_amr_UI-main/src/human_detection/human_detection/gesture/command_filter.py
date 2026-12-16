@@ -31,15 +31,19 @@ GESTURE_TO_MOTION: Dict[str, Motion] = {
     "Halt":          Motion(),
     "Left":          Motion(),          # chưa gắn chuyển động: sang trái/phải do Navigation của nhóm quyết định
     "Right":         Motion(),
+    "Start":         Motion(),          # bắt đầu / kết thúc: chưa gắn chuyển động (bên nhận /gesture tự xử lý)
+    "End":           Motion(),
     "None":          Motion(),          # không có lệnh: đứng yên
 }
 STOP = Motion()
 
 # Số hiệu lệnh publish lên /gesture (std_msgs/Int32). BẢNG CỐ ĐỊNH, bên nhận dùng đúng bảng này;
-# trùng thứ tự CLASS_NAMES lúc train (model 5 lớp, đã bỏ FollowMe). "None" (không có lệnh) là số cuối.
-# Thêm cử chỉ mới thì thêm vào CUỐI model và bảng này.
+# 0..4 trùng thứ tự CLASS_NAMES lúc train, "None" (không có lệnh) = 5 như bản 5 lớp cũ. Cử chỉ thêm sau
+# (Start, End: model 7 lớp từ 16/12/2026) lấy số TIẾP SAU None để bên nhận cũ không phải sửa; số trên topic
+# KHÔNG trùng chỉ số lớp trong model (Start là lớp 5 của model nhưng /gesture = 6). Thêm cử chỉ mới: số tiếp theo.
 GESTURE_IDS: Dict[str, int] = {
     "MoveForward": 0, "Halt": 1, "MoveInReverse": 2, "Left": 3, "Right": 4, "None": 5,
+    "Start": 6, "End": 7,
 }
 IDLE = "None"                           # lệnh khi không có cử chỉ
 

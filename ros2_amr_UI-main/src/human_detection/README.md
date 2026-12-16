@@ -18,7 +18,7 @@ Công cụ **`video_publisher`** phát video hoặc webcam lên `/image_front`, 
 
 | Topic | Kiểu | Nội dung |
 |---|---|---|
-| `/gesture` | `std_msgs/Int32` | Số hiệu lệnh đã lọc: 0 MoveForward, 1 Halt, 2 MoveInReverse, 3 Left, 4 Right, 5 None (không có lệnh) |
+| `/gesture` | `std_msgs/Int32` | Số hiệu lệnh đã lọc: 0 MoveForward, 1 Halt, 2 MoveInReverse, 3 Left, 4 Right, 5 None (không có lệnh), 6 Start, 7 End |
 | `/gesture/name` | `std_msgs/String` | Tên của lệnh trên (để đọc, debug) |
 | `/gesture/raw` | `std_msgs/String` (JSON) | Dự đoán thô: `label`, `prob`, `person`, `skeleton`, `reason`, `probs` (5 lớp) |
 | `/gesture/person` | `vision_msgs/Detection2DArray` | Khung người đang theo dõi (0 hoặc 1 người), đơn vị pixel; `score` là độ tin cậy YOLO (0 = đang dùng lại khung cũ) |

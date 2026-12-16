@@ -56,6 +56,8 @@ CLASS_NAMES: List[str] = [
     "MoveInReverse",  # 2
     "Left",           # 3
     "Right",          # 4
+    "Start",          # 5  (bắt đầu, thêm 16/12/2026)
+    "End",            # 6  (kết thúc, thêm 16/12/2026)
 ]
 NUM_CLASSES = len(CLASS_NAMES)
 CLASS_TO_ID: Dict[str, int] = {name: i for i, name in enumerate(CLASS_NAMES)}
