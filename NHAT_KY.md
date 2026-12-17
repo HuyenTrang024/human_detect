@@ -397,6 +397,71 @@ human_detect/
     - **Đã sửa:** `KEYPOINT_DIR` mặc định trong `gesture/config.py` từ `data/keypoints` (bản RoCoG 7 lớp cũ) sang `data/keypoints_v3`. Bản copy `config.py` trong gói ROS không dùng đường dẫn này nên không đổi.
       `ANNOTATION_DIR` và `DATASET_ROOT` mặc định vẫn là `Dataset/real_ground`; dùng `Dataset_Used` thì truyền `--ann-dir`.
 
+### 2026-12-17
+
+32. **Lấy bản 7 lớp của Trang (commit `6102aac`, 16/12): thêm Start, End.** Merge `--ff-only trang/main` vào nhánh `trang`.
+    Model `v4_7cls` (train từ đầu): test 98,5% (130 clip), val 100%. Số trên `/gesture`: 0–5 như cũ (5 = None), Start = 6, End = 7.
+    Dữ liệu robot 7 lớp (332 clip) chép từ `~/Downloads/robot_gesture_data/real/robot` vào `Dataset/Dataset_Used/real/robot`
+    (230 clip đã có giống hệt, thêm 102 clip mới); `annotations/all7_*.txt` chép vào `Dataset_Used/annotations/`.
+33. **Lỗi khi test camera (RealSense D435i cắm laptop): đứng thả tay thì model đoán Start > 90%.**
+    Nguyên nhân: không có lớp "không làm gì", và clip Start có khoảng nửa thời gian là thả tay (tay ở ngực chỉ ~1,1–3,3 s trong 5 s).
+    Sửa bằng dữ liệu (script và log ở `Dataset_Used/_tools/`):
+    - **Start tua chậm**: đo độ cao cổ tay từng khung (`do_tay.py`: YOLO + MediaPipe, r = (y_hông − y_cổ tay)/(y_hông − y_vai)), kéo đoạn tay ở ngực
+      ra khoảng 0,6–4,4 s (`tao_start.py`, chậm 1,1–1,8 lần). Thay 21 clip Start tập train (S11–S13), giữ tên file; bản gốc cất ở
+      `Dataset/Start_goc_truoc_tua_cham/`. Đo lại: mọi đoạn 3,2 s có trung bình 83% khung tay ở ngực.
+    - **Lớp None**: 50 clip 5 s (`tao_none.py`, nguồn ngẫu nhiên seed 0, trừ Start): đoạn thả tay đầu + cuối của cùng một clip gốc, lặp tới–lui.
+      Vào tập theo người của clip gốc: train 15, val 14, test 21.
+    - `training/rocog_labels.py`: thêm `"None"` (lớp 7). File chia `all8_*.txt` (225 / 92 / 151 clip).
+    - Trích lại khung xương toàn bộ vào `data/keypoints_robot8` (468 clip, ~50 phút CPU; log `data/extract_robot8.log`).
+      Phải trích hết vì máy này không có `keypoints_robot7` của Trang. Cần `weights/pose_landmarker_lite.task` (chép từ gói ROS) và `--yolo <gói ROS>/models/best.pt`.
+34. **Train `v5_8cls`** (CPU, cấu hình giống hệt v4; chi tiết và lệnh ở `checkpoints/v5_8cls/GHI_CHU.md`): chọn epoch 35, val 100% (92 clip),
+    **test 98,0% (151 clip), macro-F1 97,5%**. Trên 35 clip None (val + test): **v4 đoán Start 35/35, v5 đoán None 35/35**.
+    Lỗi còn lại: Halt → End 2 clip, MoveForward → End 1 clip (đều S17). Log: `train.log`, `log.csv`, `test.log`, `results_*.json`.
+    Đã chép vào gói ROS để test camera.
+35. **Test camera với v5: End bị nhầm với MoveForward** (End = khoanh tay chữ X trước ngực; MoveForward = hai tay lên ngực vẫy vào; trên khung xương 2D
+    gần giống nhau). Tua chậm End như Start (`tao_start.py . End`): thay 22 clip End tập train (S11–S13), bản gốc cất ở `Dataset/End_goc_truoc_tua_cham/`;
+    bỏ qua S11_take01/02 (khung xương 66% / 36%) và S13_take05 (đã đủ dài). Trích lại 22 clip vào `data/keypoints_robot8_v6` (copy của `keypoints_robot8`).
+    **Train `v6_8cls`** (cấu hình như v5): test **98,7%, macro-F1 99,0%** (v5: 98,0% / 97,5%); End không còn nhầm; còn Halt → MoveForward 2 clip (S17).
+    Chi tiết: `checkpoints/v6_8cls/GHI_CHU.md`. Đã chép thành `models/ddnet_gesture.pt` (bản v5 giữ ở `models/ddnet_gesture_v5_8cls.pt.bak`).
+
+36. **Test camera v6 (cửa sổ `Dataset_Used/_tools/test_cam_gui.py`: xem camera + xác suất, SPACE đếm ngược 3-2-1 rồi quay; lưu `Dataset/test_cam/lan_*`).**
+    Lượt `lan_150537` (làm đúng động tác): None, MoveForward (0,92–0,96), MoveInReverse (0,75–0,85), Halt, Right, Left, Start, End đều đúng.
+    (Lượt `lan_144908` MoveForward bị lẫn là do làm sai động tác.) **Halt luôn chỉ ~0,80–0,83**, sát ngưỡng 0,8 nên lệnh Halt chập chờn.
+    Nguyên nhân có thể: Halt nhiều clip nhất nên trọng số lớp chỉ 0,48, và trộn hai nguồn (robot 2 m + RoCoG 10 m); MoveInReverse cũng vậy (0,64).
+    **Sửa bộ lọc lệnh:** thêm `halt_conf_threshold` (0,6) vào `command_filter.py`, `gesture_node.py`, `gesture_params.yaml`; `conf_threshold` 0,8 → 0,7.
+    Chạy lại 3 lượt quay qua bộ lọc mới: Halt không còn chập chờn, lên sớm hơn ~0,6–1 s. Cập nhật README, `docs/INTERFACE.md`.
+
+37. **Thử `v7a_canbac2` (lúc đầu tên `v7_8cls`): trọng số lớp nhẹ hơn** (thêm tùy chọn `--class-weight-power`, chạy 0,5; mặc định 1 như cũ). Test 98,0% (v6: 98,7%);
+    trên video `lan_150537`: Halt 0,80 → 0,86 nhưng MoveInReverse 0,72 → 0,69 (đúng 92% → 81%). **Không dùng**, giữ v6 + ngưỡng mới.
+    Chi tiết: `checkpoints/v7a_canbac2/GHI_CHU.md`. (Đã bàn bỏ Start, dùng động tác End làm một cử chỉ bật/tắt: quyết định không làm.)
+
+38. **Đánh giá trọng số lớp và thử `v7_khong_rocog`: bỏ hết clip RoCoG (`real/ground`), chỉ dùng dữ liệu robot.**
+    - **Trọng số lớp tính thế nào:** w = N / (K · n_lớp) (N tổng clip train, K số lớp, n_lớp số clip của lớp): lớp nhiều clip thì trọng số nhỏ.
+      Trọng số của các model: v4 (7 lớp) MF 1,67 / Halt 0,51 / MIR 0,70 / Left 1,50 / Right 1,30 / Start 1,36 / End 1,20;
+      v5, v6 MF 1,84 / Halt 0,48 / MIR 0,64 / Left 1,38 / Right 1,20 / Start 1,26 / End 1,11 / None 1,84;
+      v7a (căn bậc hai, mục 37) 1,26 / 0,64 / 0,74 / 1,09 / 1,01 / 1,04 / 0,97 / 1,26.
+      Căn bậc hai là cách làm "nhẹ tay" hay dùng (He & Garcia 2009; Cui và cs. CVPR 2019; Mahajan và cs. ECCV 2018), mức 0,5 là chọn theo kinh nghiệm.
+    - **Halt và MoveInReverse trọng số thấp vì có thêm RoCoG** (Halt 44 clip, MoveInReverse 42 clip; các lớp khác không có). Clip train
+      (`all8_train` → bỏ RoCoG): Halt 58 → 34, MoveInReverse 43 → 21, các lớp khác giữ nguyên (MF 15, Left 20, Right 23, Start 22, End 25, None 15).
+      Trọng số mới (công thức như v6): MF 1,46 / **Halt 0,64** / **MIR 1,04** / Left 1,09 / Right 0,95 / Start 0,99 / End 0,88 / None 1,46
+      (căn bậc hai: 1,18 / 0,78 / 1,00 / 1,02 / 0,95 / 0,97 / 0,91 / 1,18). Bỏ RoCoG thì dữ liệu gần cân bằng, nên dùng công thức như v6.
+    - **Sửa lỗi:** tùy chọn `--class-weight-power` thêm ở mục 37 vô tình chuẩn hóa lại trọng số cả khi power = 1 (MF ra 1,51 thay vì 1,84).
+      Sửa `gesture_dataset.class_weights`: chỉ chuẩn hóa khi power ≠ 1; power = 1 cho đúng số của v5, v6. v6 không bị ảnh hưởng (train trước khi thêm).
+      v7a không bị ảnh hưởng (power 0,5 vẫn chuẩn hóa như lúc train).
+    - File chia mới `annotations/robot8_{train,val,test}.txt` (179 / 80 / 123 clip) = `all8_*` bỏ các dòng `real/ground`.
+      Lưu ý: test chỉ còn người của nhóm (S16, S17), không còn người lạ RoCoG, nên so với v6 phải chạy v6 trên cùng `robot8_test`.
+    - Train `v7_khong_rocog` (cấu hình như v6, `--train-splits robot8_train --val-split robot8_val`): epoch 88, val 100% (80 clip).
+      **Test `robot8_test` (123 clip): v7 99,2% / F1 99,0%, v6 98,4% / 98,9%.** Test `all8_test` (có RoCoG, 151 clip): v7 96,7% (MoveInReverse → Start
+      4 clip RoCoG), v6 98,7%. Video camera `lan_150537` (p TB, EMA 0,5, cách tính như mục 36, 37): **Halt 0,80 → 0,87, MoveInReverse 0,72 → 0,80**
+      (qua ngưỡng 74% → 81%), MoveForward 0,89 → 0,92, Start đúng 96% → 100%, End qua ngưỡng 92% → 100%, các lớp khác ngang hoặc nhỉnh hơn; không lớp nào kém đi.
+      Kết luận: ở ~2 m tốt hơn v6; người đứng xa (kiểu RoCoG ~10 m) kém hơn, nhưng robot không cần nhận lệnh ở 10 m. Chi tiết: `checkpoints/v7_khong_rocog/GHI_CHU.md`.
+      (v6 chấm thêm trên `robot8_test`: `checkpoints/v6_8cls/test_robot8_test.log`.)
+
+39. **Chọn `v7_khong_rocog` làm model chính** (bỏ qua v5, v6, v7a). Chép thành `models/ddnet_gesture.pt` (md5 8875f7b5…), build lại gói;
+    v6 giữ ở `models/ddnet_gesture_v6_8cls.pt.bak` (không đưa lên git). Đưa lên repo của Trang (nhánh `trang`, trên `6102aac`): code train
+    (lớp None, `--class-weight-power`), ngưỡng Halt 0,6 / các lớp 0,7, model v7, `checkpoints/v7_khong_rocog/` (không có `last.pt`), nhật ký.
+    Không đưa: checkpoint v5, v6, v7a; dữ liệu (`Dataset/` bị gitignore: 50 clip None, Start/End tua chậm, `annotations/robot8_*`, `all8_*`) phải gửi riêng.
+
 ## Trạng thái hiện tại
 
 - [x] ROS 2 Jazzy cài xong; thư viện Python nằm trong venv `~/gesture_venv`
@@ -428,11 +493,28 @@ human_detect/
 - [ ] Chạy thử code sau khi chia lại thư mục: `python -m training...` / `apps...` (mục 25) và `colcon build` + `gesture.launch.py` (mục 26)
 - [x] Viết `docs/INTERFACE.md` cho web/backend (mục 27); [ ] báo nhóm web/backend dùng bảng số hiệu 0–5 mới
 - [x] Phía robot: tắt khoá người chủ, `lock_gesture` mặc định `Right` (mục 22)
-- [ ] Thử ngưỡng `conf_threshold`/`confirm_count` trên robot vì không còn lớp None
 - [ ] Sửa bản copy `person_crop.py` trong package ROS cho giống bản train (nếu muốn)
 - [ ] Test `record_node` với camera thật
+- [x] Lấy bản 7 lớp của Trang (Start, End) và dữ liệu robot 332 clip (mục 32)
+- [x] Thêm lớp None, Start tua chậm, train `v5_8cls`: test 98,0%, clip đứng thả tay ra None (mục 33, 34)
+- [x] Chép `v5_8cls/best.pt` vào gói ROS và test camera: đứng yên ra None, nhưng End nhầm với MoveForward (mục 35)
+- [x] End tua chậm, train `v6_8cls`: test 98,7%; đã chép vào gói ROS (mục 35)
+- [x] Test camera với v6: đúng hết; ngưỡng Halt 0,6, các lớp khác 0,7 (mục 36)
+- [x] Thử trọng số lớp nhẹ hơn (`v7a_canbac2`): không tốt hơn v6, không dùng (mục 37)
+- [x] Thử bỏ RoCoG (`v7_khong_rocog`): gần tốt hơn v6, xa kém hơn (mục 38)
+- [x] Chọn `v7_khong_rocog` cho gói ROS (mục 39)
+- [ ] Test camera lại với v7_khong_rocog trong gói ROS
+- [ ] Gửi Trang dữ liệu mới (None, Start/End tua chậm, file chia `all8_*`, `robot8_*`)
+- [ ] Báo Trang: thay đổi dữ liệu (21 clip Start, 50 clip None), `CLASS_NAMES` có None; nhầm Halt/MoveForward → End trên S17
+- [ ] None mới có 15 clip train, nên quay thêm người đứng yên/đi lại
 
 ## Việc tiếp theo
+
+**Model 8 lớp (mục 34, 35, 38, 39; đang dùng `v7_khong_rocog`):** chép model rồi test camera:
+```bash
+cp "Human Detection/Human Detection/checkpoints/v7_khong_rocog/best.pt" ros2_amr_UI-main/src/human_detection/models/ddnet_gesture.pt
+cd ros2_amr_UI-main && python3 -m colcon build --symlink-install --packages-select human_detection
+```
 
 0. **Triển khai lên robot bằng workspace riêng** (khi robot rảnh; báo trước cho người quản lý robot vì có bước dùng sudo):
    ```bash

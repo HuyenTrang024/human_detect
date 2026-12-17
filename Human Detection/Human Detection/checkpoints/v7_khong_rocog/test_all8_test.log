@@ -1,0 +1,46 @@
+Checkpoint: checkpoints/v7_khong_rocog/best.pt
+  T=32, fps=10.0, cửa sổ=sliding, lớp=['MoveForward', 'Halt', 'MoveInReverse', 'Left', 'Right', 'Start', 'End', 'None']
+  pose=pose_landmarker_lite, train ở epoch 88, val acc lúc lưu=1.0
+Tập all8_test:
+  nạp 151/151 clip
+
+========== ALL8_TEST - v7_khong_rocog ==========
+Độ chính xác theo video : 96.7%  (151 video)
+Độ chính xác theo cửa sổ: 96.6%  (650 cửa sổ)
+Macro-F1                : 95.9%
+Loss                    : 0.1864
+
+                MoveForw     Halt MoveInRe     Left    Right    Start      End     None   <- dự đoán
+MoveForward           17        0        0        0        0        0        1        0
+Halt                   0       41        0        0        0        0        0        0
+MoveInReverse          0        0       22        0        0        4        0        0
+Left                   0        0        0       15        0        0        0        0
+Right                  0        0        0        0       11        0        0        0
+Start                  0        0        0        0        0       10        0        0
+End                    0        0        0        0        0        0        9        0
+None                   0        0        0        0        0        0        0       21
+(hàng = nhãn thật)
+
+Lớp              recall  precision     F1  số video
+MoveForward       94.4%     100.0%  97.1%        18
+Halt             100.0%     100.0% 100.0%        41
+MoveInReverse     84.6%     100.0%  91.7%        26
+Left             100.0%     100.0% 100.0%        15
+Right            100.0%     100.0% 100.0%        11
+Start            100.0%      71.4%  83.3%        10
+End              100.0%      90.0%  94.7%         9
+None             100.0%     100.0% 100.0%        21
+
+Theo người:
+  S00      100.0%  (6 video)
+  S04       90.0%  (10 video)
+  S06      100.0%  (6 video)
+  S09       50.0%  (6 video)
+  S16      100.0%  (46 video)
+  S17       98.7%  (77 video)
+
+Hay nhầm nhất:
+  MoveInReverse -> Start: 4 video
+  MoveForward -> End: 1 video
+
+Đã lưu kết quả vào checkpoints/v7_khong_rocog (kèm confusion_all8_test.png)

@@ -62,7 +62,7 @@ Thêm cử chỉ mới thì thêm vào cuối model và cuối bảng, rồi bá
 
 ## 4. Hành vi cần biết khi hiển thị
 
-- **Bộ lọc:** lệnh chỉ đổi khi cùng một cử chỉ có xác suất ≥ `conf_threshold` (0.8) trong `confirm_count` (3) lần liên tiếp. `Halt` được nhận ngay.
+- **Bộ lọc:** lệnh chỉ đổi khi cùng một cử chỉ có xác suất ≥ `conf_threshold` (0.7) trong `confirm_count` (3) lần liên tiếp. `Halt` dùng ngưỡng riêng `halt_conf_threshold` (0.6) và được nhận ngay.
 - **Về `None` (5):** khi mất người quá `lost_sec` (1.0 s) hoặc không thấy cử chỉ quá `hold_sec` (3.0 s).
 - **Độ trễ ban đầu:** cần khoảng 3,2 giây hình ảnh (cửa sổ 32 frame @ 10 FPS) mới có kết quả đầu tiên.
 - **Khoá người chủ:** mặc định `enable_target_lock: false`, ai cũng điều khiển được.

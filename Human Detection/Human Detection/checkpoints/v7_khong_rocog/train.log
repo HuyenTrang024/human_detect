@@ -1,0 +1,181 @@
+Tập robot8_train:
+  nạp 175/179 clip | bị loại: ok_ratio: 4 (vd real/robot/MoveForward/S12_2m_MoveForward_take04.mp4)
+Tập robot8_val:
+  nạp 80/80 clip
+[train] 175 clip | độ dài 4.6-5.1s (tb 5.0s) | người: S11, S12, S13, S14
+   MoveForward=15  Halt=34  MoveInReverse=21  Left=20  Right=23  Start=22  End=25  None=15
+   toạ độ: x [-1.79, 1.85], y [-4.33, 4.88] (đơn vị độ rộng vai chuẩn)
+[val] 80 clip | độ dài 4.9-5.1s (tb 5.0s) | người: S15
+   MoveForward=10  Halt=16  MoveInReverse=6  Left=7  Right=7  Start=10  End=10  None=14
+   toạ độ: x [-1.72, 2.36], y [-1.39, 5.07] (đơn vị độ rộng vai chuẩn)
+Trọng số lớp: MoveForward=1.46, Halt=0.64, MoveInReverse=1.04, Left=1.09, Right=0.95, Start=0.99, End=0.88, None=1.46
+
+DD-Net: 8 lớp, T=32, J=15, filters=16, 146,088 tham số | thiết bị: cpu
+Mỗi epoch: 1400 cửa sổ train (8/clip), 21 batch | cửa sổ: sliding
+
+--- Giai đoạn 'train': 300 epoch, lr=0.001, 146,088 tham số được train ---
+ep    1 | lr 1.0e-03 | train loss 1.855 acc  34.8% | val loss 2.175 acc(video)  18.8% acc(cửa sổ)  20.9% | 0.6s  *
+ep    2 | lr 1.0e-03 | train loss 1.183 acc  72.5% | val loss 1.247 acc(video)  53.8% acc(cửa sổ)  51.4% | 0.5s  *
+ep    3 | lr 1.0e-03 | train loss 0.834 acc  90.0% | val loss 0.462 acc(video)  93.8% acc(cửa sổ)  90.6% | 0.6s  *
+ep    4 | lr 1.0e-03 | train loss 0.710 acc  95.2% | val loss 0.270 acc(video)  97.5% acc(cửa sổ)  94.9% | 0.6s  *
+ep    5 | lr 1.0e-03 | train loss 0.661 acc  96.7% | val loss 0.197 acc(video)  98.8% acc(cửa sổ)  97.1% | 0.6s  *
+ep    6 | lr 1.0e-03 | train loss 0.650 acc  96.9% | val loss 0.171 acc(video) 100.0% acc(cửa sổ)  98.6% | 0.5s  *
+ep    7 | lr 1.0e-03 | train loss 0.637 acc  97.9% | val loss 0.186 acc(video) 100.0% acc(cửa sổ)  98.3% | 0.5s
+ep    8 | lr 1.0e-03 | train loss 0.618 acc  98.6% | val loss 0.184 acc(video)  98.8% acc(cửa sổ)  97.4% | 0.5s
+ep    9 | lr 1.0e-03 | train loss 0.640 acc  96.7% | val loss 0.219 acc(video) 100.0% acc(cửa sổ)  96.6% | 0.5s
+ep   10 | lr 1.0e-03 | train loss 0.615 acc  98.3% | val loss 0.150 acc(video)  98.8% acc(cửa sổ)  98.3% | 0.5s
+ep   11 | lr 1.0e-03 | train loss 0.607 acc  98.2% | val loss 0.117 acc(video) 100.0% acc(cửa sổ)  99.4% | 0.5s  *
+ep   12 | lr 1.0e-03 | train loss 0.592 acc  98.7% | val loss 0.135 acc(video) 100.0% acc(cửa sổ)  98.6% | 0.5s
+ep   13 | lr 1.0e-03 | train loss 0.593 acc  99.0% | val loss 0.093 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s  *
+ep   14 | lr 1.0e-03 | train loss 0.588 acc  98.9% | val loss 0.097 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   15 | lr 1.0e-03 | train loss 0.576 acc  98.9% | val loss 0.093 acc(video) 100.0% acc(cửa sổ)  99.4% | 0.5s  *
+ep   16 | lr 1.0e-03 | train loss 0.581 acc  98.7% | val loss 0.099 acc(video) 100.0% acc(cửa sổ)  99.4% | 0.5s
+ep   17 | lr 1.0e-03 | train loss 0.570 acc  99.4% | val loss 0.092 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s  *
+ep   18 | lr 1.0e-03 | train loss 0.565 acc  99.5% | val loss 0.092 acc(video) 100.0% acc(cửa sổ)  99.7% | 0.5s
+ep   19 | lr 1.0e-03 | train loss 0.559 acc  99.7% | val loss 0.105 acc(video) 100.0% acc(cửa sổ)  99.4% | 0.5s
+ep   20 | lr 1.0e-03 | train loss 0.558 acc  99.8% | val loss 0.089 acc(video) 100.0% acc(cửa sổ)  99.7% | 0.5s  *
+ep   21 | lr 1.0e-03 | train loss 0.555 acc  99.6% | val loss 0.096 acc(video) 100.0% acc(cửa sổ)  99.4% | 0.5s
+ep   22 | lr 1.0e-03 | train loss 0.564 acc  99.6% | val loss 0.105 acc(video) 100.0% acc(cửa sổ)  99.4% | 0.6s
+ep   23 | lr 1.0e-03 | train loss 0.555 acc  99.5% | val loss 0.088 acc(video) 100.0% acc(cửa sổ)  99.7% | 0.6s  *
+ep   24 | lr 1.0e-03 | train loss 0.556 acc  99.6% | val loss 0.100 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep   25 | lr 1.0e-03 | train loss 0.554 acc  99.6% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s  *
+ep   26 | lr 1.0e-03 | train loss 0.561 acc  99.3% | val loss 0.127 acc(video) 100.0% acc(cửa sổ)  98.3% | 0.6s
+ep   27 | lr 1.0e-03 | train loss 0.550 acc  99.5% | val loss 0.091 acc(video) 100.0% acc(cửa sổ)  99.4% | 0.6s
+ep   28 | lr 1.0e-03 | train loss 0.568 acc  99.2% | val loss 0.144 acc(video) 100.0% acc(cửa sổ)  98.9% | 0.5s
+ep   29 | lr 1.0e-03 | train loss 0.564 acc  99.3% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep   30 | lr 1.0e-03 | train loss 0.549 acc  99.6% | val loss 0.093 acc(video) 100.0% acc(cửa sổ)  99.7% | 0.5s
+ep   31 | lr 1.0e-03 | train loss 0.545 acc  99.8% | val loss 0.101 acc(video) 100.0% acc(cửa sổ)  99.7% | 0.6s
+ep   32 | lr 1.0e-03 | train loss 0.558 acc  99.5% | val loss 0.089 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep   33 | lr 1.0e-03 | train loss 0.553 acc  99.3% | val loss 0.093 acc(video) 100.0% acc(cửa sổ)  99.4% | 0.6s
+ep   34 | lr 1.0e-03 | train loss 0.548 acc  99.7% | val loss 0.090 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   35 | lr 1.0e-03 | train loss 0.547 acc  99.3% | val loss 0.089 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   36 | lr 5.0e-04 | train loss 0.541 acc  99.7% | val loss 0.096 acc(video) 100.0% acc(cửa sổ)  99.4% | 0.5s
+ep   37 | lr 5.0e-04 | train loss 0.547 acc  99.5% | val loss 0.099 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep   38 | lr 5.0e-04 | train loss 0.540 acc  99.8% | val loss 0.087 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   39 | lr 5.0e-04 | train loss 0.536 acc  99.8% | val loss 0.093 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   40 | lr 5.0e-04 | train loss 0.538 acc  99.8% | val loss 0.091 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   41 | lr 5.0e-04 | train loss 0.536 acc  99.9% | val loss 0.089 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   42 | lr 5.0e-04 | train loss 0.536 acc  99.9% | val loss 0.094 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep   43 | lr 5.0e-04 | train loss 0.538 acc  99.7% | val loss 0.100 acc(video) 100.0% acc(cửa sổ)  99.7% | 0.5s
+ep   44 | lr 5.0e-04 | train loss 0.534 acc  99.9% | val loss 0.094 acc(video) 100.0% acc(cửa sổ)  99.7% | 0.5s
+ep   45 | lr 5.0e-04 | train loss 0.536 acc  99.9% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   46 | lr 5.0e-04 | train loss 0.540 acc  99.7% | val loss 0.085 acc(video) 100.0% acc(cửa sổ)  99.7% | 0.5s
+ep   47 | lr 2.5e-04 | train loss 0.533 acc  99.9% | val loss 0.093 acc(video) 100.0% acc(cửa sổ)  99.4% | 0.5s
+ep   48 | lr 2.5e-04 | train loss 0.536 acc  99.6% | val loss 0.087 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   49 | lr 2.5e-04 | train loss 0.534 acc  99.9% | val loss 0.087 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   50 | lr 2.5e-04 | train loss 0.532 acc 100.0% | val loss 0.087 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   51 | lr 2.5e-04 | train loss 0.530 acc  99.9% | val loss 0.090 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   52 | lr 2.5e-04 | train loss 0.529 acc 100.0% | val loss 0.088 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   53 | lr 2.5e-04 | train loss 0.534 acc  99.9% | val loss 0.088 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   54 | lr 2.5e-04 | train loss 0.532 acc  99.9% | val loss 0.090 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   55 | lr 2.5e-04 | train loss 0.531 acc 100.0% | val loss 0.086 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   56 | lr 2.5e-04 | train loss 0.533 acc  99.9% | val loss 0.087 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   57 | lr 2.5e-04 | train loss 0.532 acc  99.8% | val loss 0.089 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   58 | lr 1.3e-04 | train loss 0.537 acc  99.8% | val loss 0.096 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   59 | lr 1.3e-04 | train loss 0.531 acc  99.8% | val loss 0.089 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   60 | lr 1.3e-04 | train loss 0.529 acc  99.9% | val loss 0.089 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   61 | lr 1.3e-04 | train loss 0.530 acc  99.9% | val loss 0.087 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   62 | lr 1.3e-04 | train loss 0.530 acc 100.0% | val loss 0.086 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   63 | lr 1.3e-04 | train loss 0.528 acc 100.0% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s  *
+ep   64 | lr 1.3e-04 | train loss 0.530 acc  99.9% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep   65 | lr 1.3e-04 | train loss 0.536 acc  99.8% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep   66 | lr 1.3e-04 | train loss 0.532 acc  99.9% | val loss 0.087 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   67 | lr 1.3e-04 | train loss 0.527 acc 100.0% | val loss 0.087 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   68 | lr 1.3e-04 | train loss 0.532 acc  99.9% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   69 | lr 1.3e-04 | train loss 0.529 acc  99.9% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   70 | lr 1.3e-04 | train loss 0.531 acc  99.9% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   71 | lr 1.3e-04 | train loss 0.528 acc 100.0% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   72 | lr 1.3e-04 | train loss 0.531 acc  99.9% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   73 | lr 1.3e-04 | train loss 0.535 acc  99.7% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   74 | lr 6.3e-05 | train loss 0.526 acc  99.9% | val loss 0.086 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep   75 | lr 6.3e-05 | train loss 0.526 acc 100.0% | val loss 0.087 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep   76 | lr 6.3e-05 | train loss 0.532 acc 100.0% | val loss 0.087 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep   77 | lr 6.3e-05 | train loss 0.533 acc  99.9% | val loss 0.086 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   78 | lr 6.3e-05 | train loss 0.529 acc 100.0% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   79 | lr 6.3e-05 | train loss 0.527 acc  99.9% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   80 | lr 6.3e-05 | train loss 0.531 acc  99.8% | val loss 0.082 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s  *
+ep   81 | lr 6.3e-05 | train loss 0.530 acc  99.9% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   82 | lr 6.3e-05 | train loss 0.530 acc  99.9% | val loss 0.086 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   83 | lr 6.3e-05 | train loss 0.527 acc 100.0% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   84 | lr 6.3e-05 | train loss 0.531 acc  99.9% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   85 | lr 6.3e-05 | train loss 0.528 acc 100.0% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep   86 | lr 6.3e-05 | train loss 0.526 acc 100.0% | val loss 0.082 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s  *
+ep   87 | lr 6.3e-05 | train loss 0.533 acc  99.8% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   88 | lr 6.3e-05 | train loss 0.533 acc  99.9% | val loss 0.080 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s  *
+ep   89 | lr 6.3e-05 | train loss 0.527 acc 100.0% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   90 | lr 6.3e-05 | train loss 0.530 acc  99.9% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   91 | lr 6.3e-05 | train loss 0.527 acc 100.0% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   92 | lr 6.3e-05 | train loss 0.526 acc 100.0% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   93 | lr 6.3e-05 | train loss 0.532 acc  99.8% | val loss 0.082 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   94 | lr 6.3e-05 | train loss 0.528 acc  99.9% | val loss 0.081 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   95 | lr 6.3e-05 | train loss 0.534 acc  99.9% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   96 | lr 6.3e-05 | train loss 0.529 acc  99.9% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep   97 | lr 6.3e-05 | train loss 0.529 acc  99.9% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   98 | lr 6.3e-05 | train loss 0.530 acc  99.9% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep   99 | lr 3.1e-05 | train loss 0.531 acc  99.9% | val loss 0.082 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  100 | lr 3.1e-05 | train loss 0.530 acc  99.8% | val loss 0.081 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  101 | lr 3.1e-05 | train loss 0.528 acc 100.0% | val loss 0.082 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  102 | lr 3.1e-05 | train loss 0.526 acc  99.9% | val loss 0.082 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  103 | lr 3.1e-05 | train loss 0.526 acc 100.0% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  104 | lr 3.1e-05 | train loss 0.527 acc 100.0% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  105 | lr 3.1e-05 | train loss 0.530 acc  99.9% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  106 | lr 3.1e-05 | train loss 0.529 acc  99.9% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  107 | lr 3.1e-05 | train loss 0.529 acc  99.9% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  108 | lr 3.1e-05 | train loss 0.529 acc  99.9% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  109 | lr 3.1e-05 | train loss 0.528 acc  99.9% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  110 | lr 1.6e-05 | train loss 0.529 acc  99.9% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep  111 | lr 1.6e-05 | train loss 0.526 acc 100.0% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep  112 | lr 1.6e-05 | train loss 0.528 acc  99.9% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep  113 | lr 1.6e-05 | train loss 0.532 acc  99.9% | val loss 0.086 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep  114 | lr 1.6e-05 | train loss 0.525 acc  99.9% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  115 | lr 1.6e-05 | train loss 0.527 acc  99.9% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  116 | lr 1.6e-05 | train loss 0.525 acc  99.9% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  117 | lr 1.6e-05 | train loss 0.528 acc  99.9% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep  118 | lr 1.6e-05 | train loss 0.528 acc  99.9% | val loss 0.081 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  119 | lr 1.6e-05 | train loss 0.529 acc  99.9% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  120 | lr 1.6e-05 | train loss 0.526 acc  99.9% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep  121 | lr 1.0e-05 | train loss 0.526 acc 100.0% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep  122 | lr 1.0e-05 | train loss 0.528 acc  99.9% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep  123 | lr 1.0e-05 | train loss 0.526 acc 100.0% | val loss 0.084 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  124 | lr 1.0e-05 | train loss 0.528 acc  99.9% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+ep  125 | lr 1.0e-05 | train loss 0.527 acc 100.0% | val loss 0.081 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  126 | lr 1.0e-05 | train loss 0.531 acc  99.8% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  127 | lr 1.0e-05 | train loss 0.529 acc  99.9% | val loss 0.083 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.5s
+ep  128 | lr 1.0e-05 | train loss 0.525 acc  99.9% | val loss 0.085 acc(video) 100.0% acc(cửa sổ) 100.0% | 0.6s
+Dừng sớm: val không cải thiện sau 40 epoch.
+
+Checkpoint tốt nhất: epoch 88 -> /home/kietdz/kiet/human_detect/Human Detection/Human Detection/checkpoints/v7_khong_rocog/best.pt
+
+========== VAL - best.pt (epoch 88) ==========
+Độ chính xác theo video : 100.0%  (80 video)
+Độ chính xác theo cửa sổ: 100.0%  (350 cửa sổ)
+Macro-F1                : 100.0%
+Loss                    : 0.0839
+
+                MoveForw     Halt MoveInRe     Left    Right    Start      End     None   <- dự đoán
+MoveForward           10        0        0        0        0        0        0        0
+Halt                   0       16        0        0        0        0        0        0
+MoveInReverse          0        0        6        0        0        0        0        0
+Left                   0        0        0        7        0        0        0        0
+Right                  0        0        0        0        7        0        0        0
+Start                  0        0        0        0        0       10        0        0
+End                    0        0        0        0        0        0       10        0
+None                   0        0        0        0        0        0        0       14
+(hàng = nhãn thật)
+
+Lớp              recall  precision     F1  số video
+MoveForward      100.0%     100.0% 100.0%        10
+Halt             100.0%     100.0% 100.0%        16
+MoveInReverse    100.0%     100.0% 100.0%         6
+Left             100.0%     100.0% 100.0%         7
+Right            100.0%     100.0% 100.0%         7
+Start            100.0%     100.0% 100.0%        10
+End              100.0%     100.0% 100.0%        10
+None             100.0%     100.0% 100.0%        14
+
+Theo người:
+  S15      100.0%  (80 video)
+
+Log từng epoch: /home/kietdz/kiet/human_detect/Human Detection/Human Detection/checkpoints/v7_khong_rocog/log.csv
+Khi đã chốt cấu hình, đánh giá test:
+  python -m training.evaluate_ddnet --ckpt /home/kietdz/kiet/human_detect/Human Detection/Human Detection/checkpoints/v7_khong_rocog/best.pt --split test

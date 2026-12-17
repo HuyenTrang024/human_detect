@@ -390,12 +390,15 @@ def worker_init_fn(worker_id: int) -> None:
         info.dataset.rng = random.Random(info.seed)
 
 
-def class_weights(clips: Sequence[Clip], num_classes: int) -> torch.Tensor:
-    """Trọng số lớp tỉ lệ nghịch số clip (trung bình = 1). Lớp vắng mặt có trọng số 0."""
+def class_weights(clips: Sequence[Clip], num_classes: int, power: float = 1.0) -> torch.Tensor:
+    """Trọng số lớp tỉ lệ nghịch số clip (trung bình = 1). Lớp vắng mặt có trọng số 0.
+    power < 1 làm trọng số nhẹ hơn (0,5 = căn bậc hai, 0 = như không đánh trọng số); 1 = như cũ."""
     counts = np.bincount([c.label for c in clips], minlength=num_classes).astype(np.float64)
     w = np.zeros(num_classes)
     nz = counts > 0
-    w[nz] = counts[nz].sum() / (nz.sum() * counts[nz])
+    w[nz] = (counts[nz].sum() / (nz.sum() * counts[nz])) ** power
+    if power != 1.0:                    # power = 1: giữ đúng công thức cũ (không chuẩn hóa lại)
+        w[nz] *= nz.sum() / w[nz].sum()
     return torch.tensor(w, dtype=torch.float32)
 
 

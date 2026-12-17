@@ -5,7 +5,8 @@ An toàn:
   - Lệnh chỉ đổi khi cùng một cử chỉ có xác suất >= conf trong `confirm` lần dự đoán liên tiếp.
   - Mất người / mất khung xương quá lost_sec -> về "None" (đứng yên).
   - Không có cử chỉ mới thì giữ lệnh tối đa hold_sec rồi về "None".
-  - Dự đoán có xác suất < conf (mặc định 0.8) coi như "None".
+  - Dự đoán có xác suất < ngưỡng coi như "None". Ngưỡng chung `conf` (mặc định 0.7); Halt có ngưỡng riêng
+    `halt_conf` (mặc định 0.6) vì xác suất Halt của model thường chỉ ~0,8 (test camera 17/12/2026).
   - Halt luôn được chấp nhận ngay (confirm = 1 cho Halt).
 """
 
@@ -49,8 +50,10 @@ IDLE = "None"                           # lệnh khi không có cử chỉ
 
 
 class CommandFilter:
-    def __init__(self, conf: float, confirm: int, hold_sec: float, lost_sec: float):
+    def __init__(self, conf: float, confirm: int, hold_sec: float, lost_sec: float,
+                 halt_conf: Optional[float] = None):
         self.conf, self.confirm, self.hold_sec, self.lost_sec = conf, confirm, hold_sec, lost_sec
+        self.halt_conf = conf if halt_conf is None else halt_conf
         self.current = IDLE
         self._cand, self._count = None, 0
         self._last_set = time.time()
@@ -62,6 +65,10 @@ class CommandFilter:
         self._cand, self._count = None, 0
         self._last_set = self._last_seen = time.time()
 
+    def threshold(self, label: Optional[str]) -> float:
+        """Ngưỡng xác suất của một cử chỉ (Halt có ngưỡng riêng)."""
+        return self.halt_conf if label == "Halt" else self.conf
+
     def step(self, label: Optional[str], prob: float, now: float) -> str:
         if label is None:                                     # chưa có dự đoán / mất người
             self._cand, self._count = None, 0
@@ -69,17 +76,18 @@ class CommandFilter:
                 self.current = IDLE
             return self.current
         self._last_seen = now
-        if prob < self.conf:                                   # không đủ tin cậy -> None
+        if prob < self.threshold(label):                       # không đủ tin cậy -> None
             label, prob = IDLE, 1.0
+        ok = prob >= self.threshold(label)
 
-        if prob >= self.conf and label != self.current:
+        if ok and label != self.current:
             self._count = self._count + 1 if label == self._cand else 1
             self._cand = label
             need = 1 if label == "Halt" else self.confirm
             if self._count >= need:
                 self.current, self._last_set = label, now
                 self._cand, self._count = None, 0
-        elif label == self.current and prob >= self.conf:
+        elif label == self.current and ok:
             self._last_set = now                              # vẫn đang làm cử chỉ đó -> giữ lệnh
             self._cand, self._count = None, 0
         else:

@@ -174,6 +174,8 @@ def main() -> None:
     ap.add_argument("--weight-decay", type=float, default=config.WEIGHT_DECAY)
     ap.add_argument("--label-smoothing", type=float, default=config.LABEL_SMOOTHING)
     ap.add_argument("--no-class-weight", action="store_true")
+    ap.add_argument("--class-weight-power", type=float, default=1.0,
+                    help="1 = trọng số lớp tỉ lệ nghịch số clip (như cũ); 0,5 = căn bậc hai (nhẹ hơn)")
     ap.add_argument("--grad-clip", type=float, default=5.0)
     ap.add_argument("--patience", type=int, default=config.PATIENCE)
     ap.add_argument("--freeze-epochs", type=int, default=20, help="finetune: số epoch chỉ train đầu phân loại")
@@ -216,7 +218,7 @@ def main() -> None:
                               num_workers=args.workers, worker_init_fn=worker_init_fn,
                               pin_memory=device.type == "cuda")
 
-    weight = None if args.no_class_weight else class_weights(train_clips, C)
+    weight = None if args.no_class_weight else class_weights(train_clips, C, args.class_weight_power)
     if weight is not None:
         print("Trọng số lớp:", ", ".join(f"{class_names[i]}={w:.2f}" for i, w in enumerate(weight.tolist())))
     criterion = nn.CrossEntropyLoss(weight=weight.to(device) if weight is not None else None,

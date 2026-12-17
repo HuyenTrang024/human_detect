@@ -30,7 +30,7 @@ Công cụ **`video_publisher`** phát video hoặc webcam lên `/image_front`, 
 | `/people/markers` | `visualization_msgs/MarkerArray` | Quỹ đạo cho rviz (chỉ khi `use_ground: true`) |
 | `/cmd_vel` | `geometry_msgs/Twist` | **Chỉ khi** `enable_cmd_vel: true` (mặc định TẮT) |
 
-Lệnh chỉ đổi khi cùng một cử chỉ đạt xác suất ≥ `conf_threshold` (0.8) trong `confirm_count` (3) lần liên tiếp; riêng `Halt` được nhận ngay.
+Lệnh chỉ đổi khi cùng một cử chỉ đạt xác suất ≥ `conf_threshold` (0.7) trong `confirm_count` (3) lần liên tiếp; riêng `Halt` dùng ngưỡng `halt_conf_threshold` (0.6) và được nhận ngay.
 Mất người quá `lost_sec`, hoặc không thấy cử chỉ quá `hold_sec`, thì lệnh về `None`.
 **Người chủ (mặc định TẮT, `enable_target_lock: false`: ai cũng điều khiển được):** chưa khoá ai thì cử chỉ chỉ chạy cho một ứng viên (ban đầu là người gần nhất, nhiều người thì cứ `candidate_dwell_sec` đổi người) và
 chỉ `Halt` được đi qua. Ứng viên làm `lock_gesture` (mặc định `Right`, FollowMe đã bỏ) thì bị khoá; từ đó chỉ cử chỉ của người đó có hiệu lực. Người chủ mất khỏi khung

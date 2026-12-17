@@ -45,11 +45,11 @@ REASON_ASCII = {
 }
 
 
-def draw_panel(frame, res, conf_threshold: float = 0.8) -> None:
+def draw_panel(frame, res, conf_threshold: float = 0.7, halt_threshold: float = 0.6) -> None:
     """Một dòng ở góc ảnh: cử chỉ dự đoán và độ tin cậy (%). Chưa có dự đoán thì hiện lý do.
-    Xác suất < conf_threshold thì hiện "None" (kèm % để dễ chỉnh ngưỡng)."""
+    Xác suất < ngưỡng (Halt: halt_threshold, cử chỉ khác: conf_threshold) thì hiện "None" (kèm %)."""
     reason = REASON_ASCII.get(res.reason, res.reason) if res.person else 'no person'
-    if res.label and res.prob < conf_threshold:
+    if res.label and res.prob < (halt_threshold if res.label == "Halt" else conf_threshold):
         text = f"None ({res.prob * 100:.0f}%)"
     else:
         text = f"{res.label} {res.prob * 100:.0f}%" if res.label else reason or "..."
@@ -83,7 +83,8 @@ class GestureNode(Node):
         self.declare_parameter('device', '')                 # '' = tự chọn, 'cpu', 'cuda'
         self.declare_parameter('qos_reliability', 'sensor_data')
         self.declare_parameter('publish_debug_image', True)
-        self.declare_parameter('conf_threshold', 0.8)
+        self.declare_parameter('conf_threshold', 0.7)
+        self.declare_parameter('halt_conf_threshold', 0.6)
         self.declare_parameter('confirm_count', 3)
         self.declare_parameter('hold_sec', 3.0)
         self.declare_parameter('lost_sec', 1.0)
@@ -147,7 +148,8 @@ class GestureNode(Node):
             conf=float(self.get_parameter('conf_threshold').value),
             confirm=int(self.get_parameter('confirm_count').value),
             hold_sec=float(self.get_parameter('hold_sec').value),
-            lost_sec=float(self.get_parameter('lost_sec').value))
+            lost_sec=float(self.get_parameter('lost_sec').value),
+            halt_conf=float(self.get_parameter('halt_conf_threshold').value))
         if self.selector is not None and self.selector.lost_grace_sec < self.filter.lost_sec:
             self.get_logger().warn('lost_grace_sec nho hon lost_sec: lenh cu co the con sot lai khi nguoi chu bi mat')
 
@@ -330,7 +332,7 @@ class GestureNode(Node):
             x1, y1, x2, y2 = crop.person_box.astype(int)
             cv2.rectangle(img, (x1, y1), (x2, y2),
                           (0, 255, 0) if crop.detected else (0, 165, 255), 2)
-        draw_panel(img, res, self.filter.conf)
+        draw_panel(img, res, self.filter.conf, self.filter.halt_conf)
         if self.selector is not None:
             cid = self.selector.commander_id
             cv2.putText(img, f"{self.selector.state}" + ("" if cid is None else f" id{cid}"),
