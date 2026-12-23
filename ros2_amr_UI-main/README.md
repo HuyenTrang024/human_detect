@@ -11,7 +11,7 @@ ros2_amr_UI-main/
         ├── human_detection/
         │   ├── nodes/       Các node ROS: gesture_node, trajectory_node, record_node, video_publisher
         │   ├── gesture/     Pipeline cử chỉ: YOLO → MediaPipe Pose → DD-Net → bộ lọc lệnh
-        │   ├── tracking/    ByteTrack, chọn người chủ, định vị bằng depth, đổi hệ odom, Kalman, quỹ đạo, nguy cơ va chạm
+        │   ├── tracking/    McByte++, chọn người chủ, định vị bằng depth, đổi hệ odom, quỹ đạo IMM, nguy cơ va chạm
         │   ├── utils/       Hàm dùng chung (chuyển ảnh ROS ↔ numpy)
         │   └── tools/       Công cụ chạy không cần ROS (tracking_demo)
         ├── launch/          gesture.launch.py, people_tracking.launch.py

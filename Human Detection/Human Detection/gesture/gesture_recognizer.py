@@ -35,7 +35,7 @@ class GestureResult:
     position: Optional[str] = None     # OK | TOO_CLOSE | TOO_FAR | OFF_CENTER | None (không có người), đã ổn định
     position_announce: bool = False    # True = nên báo người dùng ngay frame này
     position_info: str = ""            # số đo thô của frame (debug)
-    track_id: Optional[int] = None     # ID ByteTrack của người đang khoá (None nếu không bật)
+    track_id: Optional[int] = None     # ID McByte++ của người đang khoá (None nếu không bật)
 
 
 class GestureRecognizer:
@@ -54,8 +54,8 @@ class GestureRecognizer:
         self.ema = ema
 
         detector = FullFrameDetector() if yolo_weights is None else \
-            YoloPersonDetector(yolo_weights, device=None if device == "cpu" else "0")
-        self.cropper = PersonCropper(detector, use_tracking=config.USE_BYTETRACK)
+            YoloPersonDetector(yolo_weights, device=device)
+        self.cropper = PersonCropper(detector, use_tracking=config.USE_TRACKING)
         from .pose_estimate import PoseEstimator
         self.pose = PoseEstimator(model_complexity=0 if "lite" in str(self.meta.get("pose_model", "lite")) else 1)
         self.adapter = SkeletonAdapter()

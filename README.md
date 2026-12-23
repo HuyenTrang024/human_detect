@@ -5,7 +5,7 @@ Robot AMR nhận ra người trước camera và hiểu lệnh bằng cử chỉ
 ## Cách hoạt động
 
 ```
-Camera ─► YOLOv5n ─► ByteTrack ─► MediaPipe Pose ─► DD-Net ─► lệnh (/gesture)
+Camera ─► YOLOv5n ─► McByte++  ─► MediaPipe Pose ─► DD-Net ─► lệnh (/gesture)
           tìm người   gán ID      khung xương      phân loại
                                                    cử chỉ
 ```
@@ -15,7 +15,7 @@ Năm cử chỉ: `MoveForward`, `Halt`, `MoveInReverse`, `Left`, `Right`.
 | Bước | Mô hình | Đầu vào → đầu ra | Kết quả |
 |---|---|---|---|
 | Tìm người | YOLOv5n (finetune) | ảnh camera → bbox người | Test 1.044 ảnh: mAP50 **0,859**, mAP50-95 0,537 |
-| Theo dõi người | ByteTrack | bbox → ID ổn định | – |
+| Theo dõi người | McByte++ (ByteTrack + mask EdgeTAM + ReID) | bbox → ID ổn định | – |
 | Khung xương | MediaPipe Pose lite (dùng sẵn) | ảnh crop một người → 33 điểm → 15 khớp | 99,96% frame có khung xương dùng được (314 video) |
 | Phân loại cử chỉ | DD-Net lite (train từ đầu, 5 lớp) | 32 frame × 15 khớp × (x, y) → 5 lớp | Test 105 video: **100%**, Macro-F1 1,000; validation 98,1% |
 

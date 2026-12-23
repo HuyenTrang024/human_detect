@@ -35,10 +35,13 @@ CROP_MARGIN = 0.25       # nới bbox thêm 25% mỗi chiều (tay duỗi ra ngo
 BBOX_SMOOTHING = 0.5     # EMA cho bbox: 1.0 = không làm mượt, nhỏ hơn = mượt hơn
 MAX_MISSING_FRAMES = 5   # YOLO trượt tối đa bấy nhiêu frame liền thì vẫn dùng bbox cũ
 
-# ByteTrack (chỉ dùng lúc chạy realtime; trích dữ liệu train vẫn chọn theo IoU như cũ)
-USE_BYTETRACK = True              # False = quay về cách chọn người theo IoU
-BYTETRACK_CONFIG = "bytetrack.yaml"   # hoặc đường dẫn file yaml riêng (track_buffer, new_track_thresh...)
-TRACK_BBOX_SMOOTHING = 0.8        # ByteTrack đã có Kalman nên làm mượt nhẹ hơn BBOX_SMOOTHING
+# Tracking McByte++ (chỉ dùng lúc chạy realtime; trích dữ liệu train vẫn chọn theo IoU như cũ).
+# Dùng CHUNG code và tham số với robot: gói ros2_amr_UI-main/src/human_detection (phần tracking không cần ROS).
+USE_TRACKING = True               # False = quay về cách chọn người theo IoU
+MCBYTEPP_PKG = WORKSPACE_DIR.parent / "ros2_amr_UI-main" / "src" / "human_detection"
+MCBYTEPP_CONFIG = MCBYTEPP_PKG / "config" / "mcbytepp_person.yaml"
+TRACK_CONF = 0.1                  # ngưỡng YOLO khi tracking (McByte++ cần cả khung điểm thấp), như trên robot
+TRACK_BBOX_SMOOTHING = 0.8        # McByte++ đã có Kalman nên làm mượt nhẹ hơn BBOX_SMOOTHING
 
 # Tên model pose đang dùng (chỉ để GHI LẠI vào file .npz và checkpoint, giúp phát hiện
 # trường hợp train bằng bản lite mà robot chạy bản full).

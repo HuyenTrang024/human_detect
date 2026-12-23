@@ -47,7 +47,9 @@ class YoloPersonDetector:
                  conf: float = config.YOLO_CONF, imgsz: int = config.YOLO_IMGSZ,
                  person_class_id: int = 0):
         from ultralytics import YOLO
-        self.model = YOLO(str(weights))
+        self.weights = str(weights)
+        self.model = YOLO(self.weights)
+        self.tracker = None                      # McByte++, chỉ tạo khi gọi track()
         self.device = device
         self.conf = conf
         self.imgsz = imgsz
@@ -65,27 +67,38 @@ class YoloPersonDetector:
         boxes.sort(key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True)
         return boxes
 
+    def _make_tracker(self):
+        """McByte++ của gói robot (tracking/mcbytepp). Mask EdgeTAM chỉ bật khi có CUDA; không nạp được thì bỏ mask."""
+        import sys
+
+        import torch
+        pkg = str(config.MCBYTEPP_PKG)
+        if pkg not in sys.path:
+            sys.path.append(pkg)
+        from human_detection.tracking.person_tracker import make_person_tracker
+
+        def make(use_mask):
+            return make_person_tracker(self.weights, str(config.MCBYTEPP_CONFIG), device=self.device,
+                                       conf=config.TRACK_CONF, imgsz=self.imgsz, person_class_id=self.classes[0],
+                                       overrides={"use_mask": use_mask})
+        if torch.cuda.is_available() and str(self.device) != "cpu":
+            try:
+                return make(True)
+            except Exception as e:  # noqa: BLE001
+                print(f"Không bật được mask EdgeTAM ({e}) -> chạy McByte++ không mask")
+        return make(False)
+
     def track(self, frame_bgr: np.ndarray) -> List[TrackBox]:
-        """YOLO + ByteTrack (ultralytics). Gọi liên tục từng frame của CÙNG một luồng video.
-        Trả bbox kèm track_id; track chưa được xác nhận (chưa có id) thì bỏ qua."""
-        kw = dict(conf=self.conf, imgsz=self.imgsz, classes=self.classes, verbose=False,
-                  persist=True, tracker=config.BYTETRACK_CONFIG)
-        if self.device is not None:
-            kw["device"] = self.device
-        boxes = self.model.track(frame_bgr, **kw)[0].boxes
-        if boxes.id is None:
-            return []
-        xyxy = boxes.xyxy.cpu().numpy()
-        conf = boxes.conf.cpu().numpy()
-        ids = boxes.id.int().cpu().numpy()
-        return [(float(b[0]), float(b[1]), float(b[2]), float(b[3]), float(c), int(i))
-                for b, c, i in zip(xyxy, conf, ids)]
+        """YOLO + McByte++. Gọi liên tục từng frame của CÙNG một luồng video. Trả bbox kèm track_id của những người
+        đã chốt ID (người mới xuất hiện phải chờ ReID so với người cũ trước)."""
+        if self.tracker is None:
+            self.tracker = self._make_tracker()
+        return [(*p.bbox, p.conf, p.track_id) for p in self.tracker.track(frame_bgr) if p.conf >= self.conf]
 
     def reset_tracker(self) -> None:
-        """Xoá trạng thái ByteTrack (video mới / mất người) để ID bắt đầu lại."""
-        predictor = getattr(self.model, "predictor", None)
-        for t in getattr(predictor, "trackers", None) or []:
-            t.reset()
+        """Xoá bộ nhớ người của McByte++ (chỉ khi đổi video): ID bắt đầu lại từ 1."""
+        if self.tracker is not None:
+            self.tracker.reset()
 
 
 class FullFrameDetector:
@@ -106,7 +119,7 @@ class CropResult:
     offset: Tuple[int, int]  # (x0, y0): góc trên trái của crop trong ảnh gốc
     person_box: np.ndarray  # float32 [x1, y1, x2, y2], bbox người đã làm mượt (chưa nới lề)
     detected: bool          # True = YOLO thấy người ở frame này, False = dùng lại bbox cũ
-    track_id: Optional[int] = None   # ID ByteTrack của người đang khoá (None nếu không bật tracking)
+    track_id: Optional[int] = None   # ID McByte++ của người đang khoá (None nếu không bật tracking)
 
 
 def iou(a, b) -> float:
@@ -129,7 +142,7 @@ class PersonCropper:
     max_missing  : YOLO trượt tối đa bấy nhiêu frame liền thì vẫn dùng bbox cũ
     new_iou      : bbox mới có IoU với bbox cũ thấp hơn mức này thì coi là một người/cảnh khác
                    -> không làm mượt, nhảy thẳng tới bbox mới
-    use_tracking : True = dùng ByteTrack (detector.track), khoá vào MỘT track_id đến khi mất người
+    use_tracking : True = dùng McByte++ (detector.track), khoá vào MỘT track_id đến khi mất người
                    quá max_missing frame. False = chọn theo IoU với bbox frame trước (cách cũ,
                    dùng khi trích dữ liệu train). Detector không có .track() (FullFrameDetector)
                    thì tự quay về cách cũ.
@@ -144,17 +157,20 @@ class PersonCropper:
         self.detector = detector
         self.margin = margin
         self.use_tracking = use_tracking and hasattr(detector, "track")
-        if smoothing is None:   # ByteTrack đã có Kalman -> làm mượt thêm ít thôi, tránh trễ
+        if smoothing is None:   # McByte++ đã có Kalman -> làm mượt thêm ít thôi, tránh trễ
             smoothing = config.TRACK_BBOX_SMOOTHING if self.use_tracking else config.BBOX_SMOOTHING
         self.smoothing = smoothing
         self.max_missing = max_missing
         self.new_iou = new_iou
         self.reset()
 
-    def reset(self) -> None:
+    def _forget_person(self) -> None:
         self._box: Optional[np.ndarray] = None   # bbox người đã làm mượt (4,)
         self._missing = 0
         self._target_id: Optional[int] = None    # track_id đang khoá (chỉ khi use_tracking)
+
+    def reset(self) -> None:
+        self._forget_person()
         if hasattr(self.detector, "reset_tracker"):
             self.detector.reset_tracker()
 
@@ -213,7 +229,7 @@ class PersonCropper:
         else:
             self._missing += 1
             if self._box is None or self._missing > self.max_missing:
-                self.reset()                                              # mất người thật sự
+                self._forget_person()      # mất người thật sự; KHÔNG xoá tracker để ReID nhận lại đúng ID cũ
                 return None
 
         return self._make_crop(frame_bgr, self._box, detected)
@@ -250,7 +266,7 @@ def _demo() -> None:
     ap.add_argument("--yolo", default=config.YOLO_WEIGHTS)
     ap.add_argument("--no-yolo", action="store_true")
     ap.add_argument("--device", default=None)
-    ap.add_argument("--track", action="store_true", help="dùng ByteTrack, khoá một ID")
+    ap.add_argument("--track", action="store_true", help="dùng McByte++, khoá một ID")
     args = ap.parse_args()
 
     detector = FullFrameDetector() if args.no_yolo else YoloPersonDetector(args.yolo, device=args.device)
