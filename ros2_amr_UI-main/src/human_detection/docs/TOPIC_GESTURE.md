@@ -9,7 +9,7 @@ Tài liệu này mô tả **kiểu dữ liệu và nội dung** mà `gesture_nod
 |---|---|---|---|
 | `/gesture` | `std_msgs/Int32` | mỗi frame được xử lý (tốc độ theo camera và GPU); mất camera vẫn publish ~5 Hz | **Lệnh chính** đã lọc, số 0..7 |
 | `/gesture/name` | `std_msgs/String` | cùng lúc với `/gesture` | Tên của lệnh trên |
-| `/gesture/raw` | `std_msgs/String` (chuỗi JSON) | mỗi frame | Dự đoán thô của model + xác suất mọi lớp của model (7 lớp) |
+| `/gesture/raw` | `std_msgs/String` (chuỗi JSON) | mỗi frame | Dự đoán thô của model + xác suất mọi lớp của model (8 lớp) |
 | `/gesture/person` | `vision_msgs/Detection2DArray` | mỗi frame | Khung người đang được nhận diện (0 hoặc 1) |
 | `/gesture/position` | `std_msgs/String` | mỗi frame | Người đứng đúng chỗ chưa |
 | `/gesture/debug_image` | `sensor_msgs/Image` (bgr8) | mỗi frame, nếu `publish_debug_image: true` | Ảnh có khung người + nhãn |
@@ -27,16 +27,16 @@ int32 data
 
 Giá trị `data` (bảng cố định `GESTURE_IDS` trong `human_detection/gesture/command_filter.py`):
 
-| `data` | Tên (`/gesture/name`) | Ý nghĩa | `/cmd_vel` nếu `enable_cmd_vel: true` |
-|---|---|---|---|
-| 0 | `MoveForward` | Đi tới |  
-| 1 | `Halt` | Dừng | 0 |
-| 2 | `MoveInReverse` | Đi lùi | 
-| 3 | `Left` | Sang trái | 
-| 4 | `Right` | Sang phải | 0
-| 5 | `None` | Không có lệnh / không đủ tin cậy / không có người 
-| 6 | `Start` | Bắt đầu | 0 (chưa gắn chuyển động)
-| 7 | `End` | Kết thúc | 0 (chưa gắn chuyển động)
+| `data` | Tên (`/gesture/name`) | Ý nghĩa |
+|---|---|---|
+| 0 | `MoveForward` | Đi tới |
+| 1 | `Halt` | Dừng |
+| 2 | `MoveInReverse` | Đi lùi |
+| 3 | `Left` | Sang trái |
+| 4 | `Right` | Sang phải |
+| 5 | `None` | Không có lệnh / không đủ tin cậy / không có người |
+| 6 | `Start` | Bắt đầu (khoá người chủ) |
+| 7 | `End` | Kết thúc (nhả khoá người chủ) |
 
 Ví dụ `ros2 topic echo /gesture`:
 
@@ -51,11 +51,11 @@ data: 5
 
 **Giá trị này đã qua bộ lọc** (không phải dự đoán từng frame):
 
-- Đổi lệnh khi cùng một cử chỉ có xác suất ≥ `conf_threshold` (0.8) trong `confirm_count` (3) lần liên tiếp; `Halt` được nhận ngay ở lần đầu.
-- Xác suất < `conf_threshold` thì coi như `None`.
+- Đổi lệnh khi cùng một cử chỉ có xác suất ≥ `conf_threshold` (0.7) trong `confirm_count` (3) lần liên tiếp; `Halt` dùng ngưỡng `halt_conf_threshold` (0.6) và được nhận ngay ở lần đầu.
+- Xác suất dưới ngưỡng thì coi như `None`.
 - Về `5` (`None`) khi mất người quá `lost_sec` (1.0 s), hoặc giữ một lệnh quá `hold_sec` (3.0 s) mà không thấy lại.
 - Khoảng 3,2 s đầu (cửa sổ 32 frame @ 10 FPS) luôn là `5`.
-- Nếu bật `enable_target_lock` mà chưa khoá người chủ (`/people/target_state = SEARCHING`): chỉ `Halt` đi qua (khi `halt_from_any: true`), còn lại là `5`.
+- `enable_target_lock` mặc định bật. Khi chưa khoá người chủ (`/people/target_state = SEARCHING`): chỉ `Halt` đi qua (khi `halt_from_any: true`), còn lại là `5`. Người làm `Start` được khoá và `6` được gửi; người chủ làm `End` thì `7` được gửi một lần rồi nhả khoá.
 - Đổi người được theo dõi thì bộ lọc reset về `5`.
 
 ## 3. `/gesture/name` — `std_msgs/String`
@@ -85,8 +85,11 @@ Dự đoán **thô** của model ở frame hiện tại (chưa qua bộ lọc), 
     "MoveForward": 0.0121,
     "Halt": 0.9532,
     "MoveInReverse": 0.0089,
-    "Left": 0.0150,
-    "Right": 0.0108
+    "Left": 0.0060,
+    "Right": 0.0048,
+    "Start": 0.0050,
+    "End": 0.0060,
+    "None": 0.0040
   }
 }
 ```
@@ -100,7 +103,7 @@ Dự đoán **thô** của model ở frame hiện tại (chưa qua bộ lọc), 
 | `reason` | string | Lý do chưa có dự đoán: `"đang thu thập frame"`, `"quá ít frame dùng được"`, `"mất khung xương"`; rỗng khi có dự đoán |
 | `position` | string \| null | Như `/gesture/position` (`null` khi không có người) |
 | `position_info` | string | Số đo thô vị trí (tỉ lệ chiều cao, độ lệch tâm, cạnh bị chạm, số khớp ra ngoài ảnh); `"no person"` khi không có người |
-| `probs` | object \| null | Xác suất mọi lớp của model (7 lớp), tổng ≈ 1; `null` khi chưa có dự đoán |
+| `probs` | object \| null | Xác suất mọi lớp của model (8 lớp), tổng ≈ 1; `null` khi chưa có dự đoán |
 
 Lưu ý: JSON dùng `ensure_ascii=False` nên `reason` có tiếng Việt UTF-8. Ví dụ khi chưa có người:
 
@@ -212,4 +215,4 @@ ros2 topic info /gesture -v      # kiểu + QoS
 ros2 topic hz /gesture           # tần suất publish
 ```
 
-Các topic khác của node (`/people/tracks`, `/people/target_id`, `/people/target_state`, `/cmd_vel`) xem [INTERFACE.md](INTERFACE.md).
+Các topic khác của node (`/people/tracks`, `/people/target_id`, `/people/target_state`) xem [INTERFACE.md](INTERFACE.md).

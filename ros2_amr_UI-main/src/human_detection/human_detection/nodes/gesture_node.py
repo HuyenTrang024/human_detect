@@ -1,5 +1,8 @@
 """
-Node ROS 2 nhận diện 5 cử chỉ (MoveForward, Halt, MoveInReverse, Left, Right) trên ảnh camera trước.
+Node ROS 2 tìm người, tracking (McByte++) và nhận diện cử chỉ (MoveForward, Halt, MoveInReverse, Left, Right, Start,
+End, None) trên ảnh camera trước.
+
+Node CHỈ XUẤT KẾT QUẢ ra topic, không điều khiển robot: robot đi thế nào do bên motion planning quyết định.
 
 Pipeline (giống Human Detection/Human Detection/gesture_recognizer.py):
     ảnh -> YOLO tìm người (best.pt) -> MediaPipe Pose -> khung xương 15 khớp
@@ -21,7 +24,6 @@ Publish   : /gesture                  (std_msgs/Int32) số hiệu lệnh đã l
             /gesture/debug_image      (sensor_msgs/Image) ảnh có khung người + bảng xác suất
             /perception/status        (std_msgs/String, JSON, 1 Hz) chế độ tải, người chủ, ứng viên, ai đang giơ
                                       tay, CMC/mask bật hay tắt, FPS, thời gian từng bước -> để debug
-            /cmd_vel                  (geometry_msgs/Twist) CHỈ khi enable_cmd_vel = true
 Subscribe thêm: odom_topic (nav_msgs/Odometry, khi cmc_auto) để biết robot đứng yên hay đang chạy.
 
 Liên kết 3 luồng (tracking McByte++ -> cử chỉ -> quỹ đạo IMM ở trajectory_node), máy trạng thái trong
@@ -50,7 +52,6 @@ import time
 import cv2
 import rclpy
 from ament_index_python.packages import get_package_share_directory
-from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy, DurabilityPolicy
@@ -132,8 +133,6 @@ class GestureNode(Node):
         self.declare_parameter('confirm_count', 3)
         self.declare_parameter('hold_sec', 3.0)
         self.declare_parameter('lost_sec', 1.0)
-        self.declare_parameter('enable_cmd_vel', False)
-        self.declare_parameter('cmd_vel_topic', '/cmd_vel')
 
         models_dir = os.path.join(get_package_share_directory('human_detection'), 'models')
 
@@ -160,13 +159,11 @@ class GestureNode(Node):
         device = self.get_parameter('device').value
         qos_type = self.get_parameter('qos_reliability').value
         self.publish_debug = bool(self.get_parameter('publish_debug_image').value)
-        self.enable_cmd_vel = bool(self.get_parameter('enable_cmd_vel').value)
 
         # 2. Load pipeline (import muộn để lỗi thiếu thư viện hiện rõ qua log)
         import torch
-        from ..gesture.command_filter import CommandFilter, GESTURE_IDS, GESTURE_TO_MOTION, IDLE, STOP
+        from ..gesture.command_filter import CommandFilter, GESTURE_IDS, IDLE
         from ..gesture.gesture_recognizer import GestureRecognizer
-        self._motions, self._stop = GESTURE_TO_MOTION, STOP
         self._ids, self._idle = GESTURE_IDS, IDLE
 
         if not device:
@@ -281,9 +278,6 @@ class GestureNode(Node):
             self.target_state_pub = self.create_publisher(String, '/people/target_state', 10)
         if self.publish_debug:
             self.debug_pub = self.create_publisher(Image, '/gesture/debug_image', sub_qos)
-        if self.enable_cmd_vel:
-            self.cmd_pub = self.create_publisher(
-                Twist, self.get_parameter('cmd_vel_topic').value, 10)
 
         # 4. Thread suy luận riêng: callback chỉ giữ frame mới nhất
         self._lock = threading.Lock()
@@ -307,7 +301,7 @@ class GestureNode(Node):
             f'  - DD-Net: {gesture_path} (T={self.recognizer.T}, fps={self.recognizer.fps:g})\n'
             f'  - Pose: {pose_path}\n'
             f'  - Classes: {self.names}\n'
-            f'  - device={device} cmd_vel={"BAT" if self.enable_cmd_vel else "tat"}')
+            f'  - device={device}')
 
     # ------------------------------------------------------------------ cấu hình
     def _tracker_overrides(self, tracker_cfg, device):
@@ -494,11 +488,6 @@ class GestureNode(Node):
     def publish_command(self, cmd: str):
         self.gesture_pub.publish(Int32(data=self._ids.get(cmd, self._ids[self._idle])))
         self.gesture_name_pub.publish(String(data=cmd))
-        if self.enable_cmd_vel:
-            m = self._motions.get(cmd, self._stop)
-            twist = Twist()
-            twist.linear.x, twist.angular.z = m.vx, m.wz
-            self.cmd_pub.publish(twist)
         if cmd != self._last_cmd:
             self.get_logger().info(f'Lenh: {self._last_cmd} -> {cmd}')
             self._last_cmd = cmd
@@ -590,8 +579,6 @@ class GestureNode(Node):
         self._new_frame.set()
         if self._worker.is_alive():
             self._worker.join(timeout=2.0)
-        if self.enable_cmd_vel:
-            self.cmd_pub.publish(Twist())   # dừng robot trước khi thoát
         self.recognizer.close()
         super().destroy_node()
 

@@ -26,6 +26,8 @@ data: 5        # None
 | 3 | Left |
 | 4 | Right |
 | 5 | None (không có lệnh) |
+| 6 | Start (khoá người chủ) |
+| 7 | End (nhả khoá) |
 
 ## Các topic con
 

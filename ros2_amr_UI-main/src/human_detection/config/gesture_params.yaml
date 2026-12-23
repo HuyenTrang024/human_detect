@@ -64,13 +64,9 @@ gesture_node:
     # Publish anh debug (khung nguoi + xac suat) len /gesture/debug_image
     publish_debug_image: true
 
-    # Bo loc lenh (giong robot_control.py)
+    # Bo loc lenh: cu chi nao duoc gui len /gesture (node khong dieu khien robot)
     conf_threshold: 0.7    # xac suat toi thieu de chap nhan cu chi; thap hon -> coi la None
     halt_conf_threshold: 0.6   # nguong rieng cho Halt (xac suat Halt cua model thuong chi ~0.8; test camera 17/12/2026)
     confirm_count: 3       # so lan du doan lien tiep de doi lenh (Halt luon = 1)
     hold_sec: 3.0          # khong thay cu chi moi qua bay nhieu giay -> ve None
     lost_sec: 1.0          # mat nguoi qua bay nhieu giay -> ve None
-
-    # Publish geometry_msgs/Twist dieu khien robot. TAT mac dinh: chi bat khi da test ky.
-    enable_cmd_vel: false
-    cmd_vel_topic: "/cmd_vel"

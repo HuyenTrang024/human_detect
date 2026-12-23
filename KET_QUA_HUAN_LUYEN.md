@@ -1,5 +1,10 @@
 # Kết quả các mô hình nhận diện người và cử chỉ
 
+> **Cập nhật 23/12/2026:** file này là kết quả đo ngày 29/10 (model `v3_5cls`, ByteTrack). Bản đang chạy trên robot nay là:
+> - Cử chỉ: **`v7_khong_rocog`**, 8 lớp (thêm `Start`, `End`, `None`), chỉ dùng dữ liệu robot; test 99,2% (123 clip), macro-F1 99,0%. Xem [NHAT_KY.md](NHAT_KY.md) mục 32–39.
+> - Tracking: **McByte++** thay ByteTrack; dự đoán quỹ đạo: **IMM** thay Kalman CV; khoá người chủ bằng `Start`/`End`, mặc định bật.
+>   Xem [KIEN_TRUC.md](ros2_amr_UI-main/src/human_detection/docs/KIEN_TRUC.md).
+
 Pipeline của robot gồm bốn khối: **YOLO** tìm người, **ByteTrack** gán ID, **MediaPipe Pose** lấy khung xương, **DD-Net** phân loại cử chỉ.
 File này mô tả đầu vào/đầu ra của từng khối và kết quả đạt được. Dữ liệu và cách chia tập: xem [DATASET_ROBOT.md](DATASET_ROBOT.md).
 

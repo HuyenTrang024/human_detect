@@ -1,5 +1,9 @@
 # Dataset huấn luyện cử chỉ: robot (`real/robot`) + RoCoG (`real/ground`)
 
+> **Cập nhật 23/12/2026:** file này mô tả dữ liệu của `v3_5cls` (28/10). Model đang dùng `v7_khong_rocog` **không dùng RoCoG**: chỉ video robot,
+> 8 lớp (thêm `Start`, `End`, `None`), 382 clip chia theo `robot8_{train,val,test}` = 179 / 80 / 123. Cách tạo clip `None` và tua chậm `Start`/`End`:
+> [NHAT_KY.md](NHAT_KY.md) mục 33, 35, 38. Dữ liệu và file chia mới không có trong repo.
+
 Model DD-Net 5 lớp (MoveForward, Halt, MoveInReverse, Left, Right) được train trên **hai dataset ghép lại**:
 video tự quay bằng camera robot (`record_node.py`) và video RoCoG-v2 (`real_ground`).
 Số liệu trong file này đã đối chiếu với dữ liệu thật ngày 28/10 (lần train `v3_5cls`, keypoint `keypoints_v3`),

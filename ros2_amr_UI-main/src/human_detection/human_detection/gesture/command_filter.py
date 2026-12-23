@@ -1,9 +1,12 @@
 """
-command_filter.py - Chọn lệnh ổn định từ chuỗi dự đoán của DD-Net (lấy từ robot_control.py).
+command_filter.py - Chọn lệnh ổn định từ chuỗi dự đoán của DD-Net.
 
-An toàn:
+Chỉ quyết định CỬ CHỈ nào đang có hiệu lực, không quyết định robot đi thế nào: việc đó do bên nhận /gesture
+(motion planning) xử lý.
+
+Quy tắc:
   - Lệnh chỉ đổi khi cùng một cử chỉ có xác suất >= conf trong `confirm` lần dự đoán liên tiếp.
-  - Mất người / mất khung xương quá lost_sec -> về "None" (đứng yên).
+  - Mất người / mất khung xương quá lost_sec -> về "None" (không có lệnh).
   - Không có cử chỉ mới thì giữ lệnh tối đa hold_sec rồi về "None".
   - Dự đoán có xác suất < ngưỡng coi như "None". Ngưỡng chung `conf` (mặc định 0.7); Halt có ngưỡng riêng
     `halt_conf` (mặc định 0.6) vì xác suất Halt của model thường chỉ ~0,8 (test camera 17/12/2026).
@@ -13,30 +16,8 @@ An toàn:
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
 from typing import Dict, Optional
 
-
-# ---------------------------------------------------------------------------
-# Cử chỉ -> chuyển động. SỬA BẢNG NÀY theo ý nghĩa bạn muốn.  (vx m/s, wz rad/s)
-# ---------------------------------------------------------------------------
-@dataclass(frozen=True)
-class Motion:
-    vx: float = 0.0
-    wz: float = 0.0
-
-
-GESTURE_TO_MOTION: Dict[str, Motion] = {
-    "MoveForward":   Motion(vx=0.20),
-    "MoveInReverse": Motion(vx=-0.15),
-    "Halt":          Motion(),
-    "Left":          Motion(),          # chưa gắn chuyển động: sang trái/phải do Navigation của nhóm quyết định
-    "Right":         Motion(),
-    "Start":         Motion(),          # bắt đầu / kết thúc: chưa gắn chuyển động (bên nhận /gesture tự xử lý)
-    "End":           Motion(),
-    "None":          Motion(),          # không có lệnh: đứng yên
-}
-STOP = Motion()
 
 # Số hiệu lệnh publish lên /gesture (std_msgs/Int32). BẢNG CỐ ĐỊNH, bên nhận dùng đúng bảng này;
 # 0..4 trùng thứ tự CLASS_NAMES lúc train, "None" (không có lệnh) = 5 như bản 5 lớp cũ. Cử chỉ thêm sau
@@ -93,6 +74,6 @@ class CommandFilter:
         else:
             self._cand, self._count = None, 0
 
-        if now - self._last_set > self.hold_sec:              # lâu không thấy cử chỉ -> dừng
+        if now - self._last_set > self.hold_sec:              # lâu không thấy cử chỉ -> None
             self.current = IDLE
         return self.current

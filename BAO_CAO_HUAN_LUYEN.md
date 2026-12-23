@@ -4,6 +4,11 @@
 **Thời gian:** 16/10/2026 – 29/10/2026
 **Người thực hiện:** Trang To
 
+> **Cập nhật 23/12/2026:** báo cáo này giữ nguyên số liệu giai đoạn 16/10–29/10 (model `v3_5cls`, ByteTrack). Bản đang chạy trên robot nay là:
+> - Cử chỉ: **`v7_khong_rocog`**, 8 lớp (thêm `Start`, `End`, `None`), chỉ dùng dữ liệu robot; test 99,2% (123 clip), macro-F1 99,0%. Xem [NHAT_KY.md](NHAT_KY.md) mục 32–39.
+> - Tracking: **McByte++** thay ByteTrack; dự đoán quỹ đạo: **IMM** thay Kalman CV; khoá người chủ bằng `Start`/`End`, mặc định bật.
+>   Xem [KIEN_TRUC.md](ros2_amr_UI-main/src/human_detection/docs/KIEN_TRUC.md).
+
 > **Cập nhật 29/10/2026:** báo cáo đã chuyển từ model DD-Net 7 lớp RoCoG cũ (`scratch_f16`, test 95,0%) sang **model 5 lớp `v3_5cls`**
 > (MoveForward, Halt, MoveInReverse, Left, Right) train bằng RoCoG + video quay bằng camera robot.
 > Số liệu chi tiết từng khối và đầu vào/đầu ra: [KET_QUA_HUAN_LUYEN.md](KET_QUA_HUAN_LUYEN.md). Dữ liệu: [DATASET_ROBOT.md](DATASET_ROBOT.md). Nhật ký: [NHAT_KY.md](NHAT_KY.md).

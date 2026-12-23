@@ -3,6 +3,9 @@
 Code, checkpoint và kết quả nằm trong `ros2_amr_UI-main/src/exp_yolox_T/` (xem README trong thư mục đó cách chạy).
 Tên file này khác `README.md` để không ghi đè README của dự án.
 
+> **Lưu ý (23/12/2026):** thí nghiệm này làm với model 5 lớp trên `all_val`. Robot vẫn dùng YOLOv5n và T = 32, với model 8 lớp `v7_khong_rocog`; chưa lặp lại thí nghiệm với model mới.
+> Thư mục `exp_yolox_T/` chưa đưa lên GitHub.
+
 ## 1. Mục đích
 
 Trả lời hai câu hỏi:
