@@ -1,20 +1,82 @@
 trajectory_node:
   ros__parameters:
-    tracks_topic: "/people/tracks"     # tu gesture_node (Detection2DArray, id = track_id)
+    tracks_topic: "/people/tracks"     # tu gesture_node (Detection2DArray, id = track_id, stamp = stamp anh mau)
 
-    # false = du doan trong khong gian anh (pixel, khong can do camera)
-    # true  = du doan tren mat dat (met, he robot: x truoc, y trai), can camera_model_path
-    use_ground: false
-    camera_model_path: ""              # "" -> config/camera_model.yaml cua package
+    # --- Dinh vi bang camera depth (RealSense) ---
+    depth_topic: "/depth_front"        # TODO: kiem tra ten topic depth tren robot. Depth PHAI DA CAN theo anh mau 640x360, cung stamp
+    # camera_info cua camera TRUOC: node camera trong repo dung /image_front/camera_info, ban do ngay 01/12/2026 la
+    # /camera_info. Ghi ca hai (cach nhau bang dau cach), dung topic dau tien co du lieu. Uu tien hon intr_*
+    camera_info_topic: "/image_front/camera_info /camera_info"
+    camera_frame_id: "camera_front_link"   # chi nhan camera_info co frame_id nay (khong nham camera sau). "" = khong kiem tra
 
+    # Thong so noi front camera (D435i serial 140122075302, anh mau 640x360), lay tu camera_intrinsics.log
+    # ngay 01/12/2026. Dung khi chua nhan camera_info. Meo ong kinh (D) = 0 nen khong can khu meo.
+    # Dat intr_fx: 0.0 neu muon bat buoc cho camera_info.
+    intr_fx: 454.13995361328125
+    intr_fy: 453.8622131347656
+    intr_cx: 328.9217834472656
+    intr_cy: 186.5237274169922
+    intr_width: 640
+    intr_height: 360
+    depth_sync_tol_sec: 0.05           # lech stamp toi da giua tracks va anh depth
+
+    # Vi tri/goc lap camera so voi base_link (x truoc, y trai, z len), don vi m. Da do (12/2026):
+    #   Camera truoc:  x =  0.29735, y = 0, z = 0.1445   <- node nay dung camera truoc
+    #   Camera sau  :  x = -0.29735, y = 0, z = 0.1445   (neu sau nay dung camera sau: cam_yaw_deg = 180)
+    # Goc lap tam de 0 (khong nghieng). TODO: do lai yaw/pitch neu camera bi cui hoac lech.
+    cam_x: 0.29735                     # camera nam cach tam robot 29,735 cm ve phia truoc
+    cam_y: 0.0                         # camera nam tren duong giua cua robot
+    cam_z: 0.1445                      # camera cao hon goc base_link 14,45 cm (khong phai so voi mat dat)
+    cam_yaw_deg: 0.0                   # camera quay sang trai (duong)
+    cam_pitch_deg: 0.0                 # camera cui xuong (duong)
+
+    body_ratio: 0.4                    # diem lay depth: cach dinh bbox 40% chieu cao (giua than)
+    depth_radius_px: 10                # ban kinh TOI DA cua o lay mau depth (pixel)
+    depth_radius_ratio: 0.15           # ban kinh o = ratio * be rong bbox (nguoi xa/nghieng thi bbox hep -> o nho, khoi tran ra nen)
+    depth_radius_min_px: 3
+    depth_cluster_gap_m: 0.35          # khe depth > muc nay = hai be mat khac nhau (nguoi / nen); lay be mat GAN nhat
+    depth_cluster_min_frac: 0.2        # be mat do phai chiem it nhat ty le nay so diem hop le
+    depth_min_m: 0.3
+    depth_max_m: 8.0
+    depth_std_base: 0.05               # sai so do: std = base + k * Z^2 (m). CHUA DO
+    depth_std_k: 0.01
+
+    # --- Odometry: doi vi tri nguoi sang he the gioi co dinh ---
+    odom_topic: "/odom"                # nav_msgs/Odometry. "" = khong dung odom (he the gioi = base_link, coi robot dung yen)
+    odom_max_extrap_sec: 0.2           # odom tre hon anh qua muc nay = bo frame
+    world_frame_id: ""                 # "" = lay header.frame_id cua odom (thuong la "odom")
+    base_frame_id: "base_link"
+
+    # --- Du doan ---
     horizon_sec: 2.0                   # du doan xa bay nhieu giay
     step_sec: 0.25                     # khoang cach giua cac diem du doan
     min_hits: 5                        # so lan thay toi thieu truoc khi xuat quy dao
     lost_sec: 1.0                      # mat nguoi qua bay nhieu giay thi xoa track
-    # Do lech chuan gia toc (don vi toa do / s^2): pixel/s^2 khi use_ground=false, m/s^2 khi true
-    accel_std_image: 50.0
-    accel_std_ground: 1.0
-    pixel_std: 6.0                     # sai so phep do (pixel), chi dung khi use_ground=false
+    accel_std: 0.3                     # cuong do gia toc ngau nhien cua nguoi (m/s^1.5, Q lien tuc): sau 1 s khong do, van toc lech them ~0.3 m/s
+                                       # 0.5 -> 0.3 (03/12/2026, do tren quy_dao.csv): sai so giam ~7%, do phu 95% ve dung ~95-99% (0.5 la 99-100%: qua than trong)
+    # Bo du doan: IMM CV/CA/CT + EKF (tracking/imm_predictor.py, theo github.com/gravlaks/IMM-Pedestrian-Tracking)
+    # accel_std o tren la nhieu gia toc cua hai mo hinh CV va CT.
+    imm_ca_jerk_std: 0.1               # CA (gia toc khong doi): do giat ngau nhien, m/s^2.5
+    imm_ct_turn_std: 0.2               # CT (re voi toc do quay khong doi): thay doi toc do quay, rad/s^1.5
+    imm_mode_stay_prob: 0.99           # xac suat o lai mo hinh cu sau 1/30 s
+    imm_measurement: "xy"              # xy | range_bearing (ban goc; chi dung khi toa do o he camera va camera dung yen)
+    imm_bearing_std: 0.03              # rad, chi cho range_bearing
+    imm_modes: "CV CA CT"
+    gate_chi2: 13.8                    # bo phep do co Mahalanobis^2 > nguong (~99.9%, 2 bac tu do). 0 = tat
+    max_rejects: 3                     # loai toi da chung nay phep do lien tiep roi nhan lai (nguoi that su dich cho)
+    watchdog_sec: 1.0                  # khong nhan /people/tracks qua lau -> publish status NO_TRACKS, nguy co UNKNOWN. 0 = tat
 
-    publish_markers: true              # /people/markers cho rviz (chi khi use_ground=true)
-    marker_frame_id: "base_link"       # he toa do cua diem tren mat dat
+    publish_markers: true              # /people/markers cho rviz (frame = he the gioi)
+
+    # --- Nguy co va cham robot-nguoi (publish /people/collision_risk) ---
+    # TAT CA la gia tri khoi diem, CHUA DO. robot_radius phai dat theo robot that.
+    enable_collision_risk: true
+    robot_radius: 0.40                 # m
+    person_radius: 0.30                # m
+    risk_sigma_k: 0.5                  # tru bot k * sigma bat dinh khoi khoang cach (cao hon = than trong hon)
+    risk_warn_margin: 0.60             # m: cach vung DANGER them bay nhieu thi WARN
+    robot_vx: 0.0                      # CHI dung khi odom_topic = "": van toc tien co dinh cua robot (m/s)
+
+    # Ghi moi quan sat (t, track_id, x, y, std) he odom ra CSV de do sai so offline:
+    #   python -m human_detection.tools.eval_trajectory --data <file.csv>
+    log_csv_path: ""

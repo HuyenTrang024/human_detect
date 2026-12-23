@@ -22,6 +22,7 @@ import cv2
 from gesture import config
 from .camera_source import open_source
 from gesture.gesture_recognizer import GestureRecognizer
+from gesture.position_check import MESSAGES as POSITION_MESSAGES
 
 
 def draw_panel(frame, res, names, conf: float) -> None:
@@ -31,6 +32,8 @@ def draw_panel(frame, res, names, conf: float) -> None:
         title = f"None ({res.prob * 100:.0f}%)"
     else:
         title = f"{res.label} ({res.prob * 100:.0f}%)" if res.label else res.reason or "..."
+    if getattr(res, "track_id", None) is not None:
+        title += f"  [ID {res.track_id}]"
     cv2.putText(frame, title, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
     for i, n in enumerate(names):
         p = float(res.probs[i]) if res.probs is not None else 0.0
@@ -49,6 +52,8 @@ def main() -> None:
     ap.add_argument("--conf", type=float, default=0.8, help="xác suất thấp hơn thì hiển thị None")
     ap.add_argument("--no-yolo", action="store_true", help="bỏ YOLO (nhanh hơn, khác lúc train)")
     ap.add_argument("--no-show", action="store_true", help="không mở cửa sổ, chỉ in ra terminal")
+    ap.add_argument("--position-debug", action="store_true",
+                    help="in số đo vị trí (tỉ lệ bbox, mép chạm...) để chỉnh ngưỡng POS_* trong config.py")
     ap.add_argument("--print-every", type=float, default=0.5, help="in ra terminal mỗi bấy nhiêu giây")
     args = ap.parse_args()
 
@@ -61,7 +66,7 @@ def main() -> None:
         raise SystemExit(f"Không mở được camera/video {args.camera}")
     file_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
 
-    t_print, n = 0.0, 0
+    t_print, t_dbg, n = 0.0, 0.0, 0
     try:
         while True:
             ok, frame = cap.read()
@@ -71,6 +76,12 @@ def main() -> None:
             now = n / file_fps if is_file else time.time()
             n += 1
             res = rec.update(frame, now)
+
+            if res.position_announce and res.position:
+                print(f"[VỊ TRÍ] {POSITION_MESSAGES[res.position]}", flush=True)
+            if args.position_debug and now - t_dbg >= 0.5:
+                t_dbg = now
+                print(f"   [pos] {res.position or '-'}  {res.position_info}", flush=True)
 
             if now - t_print >= args.print_every:
                 t_print = now

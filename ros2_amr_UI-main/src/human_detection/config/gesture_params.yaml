@@ -11,23 +11,49 @@ gesture_node:
     # false = bo YOLO, coi ca khung hinh la nguoi (nhanh hon nhung khac luc train)
     use_yolo: true
 
-    # ByteTrack: gan track_id on dinh cho moi nguoi, publish /people/tracks (cho trajectory_node)
+    # Tracking: gan track_id on dinh cho moi nguoi, publish /people/tracks (cho trajectory_node)
     enable_tracking: true
-    tracker_config: ""         # "" -> config/bytetrack_person.yaml
+    # Duong dan tuong doi = theo thu muc goi da cai. "" -> config/mcbytepp_person.yaml
+    # McByte++: ByteTrack + ReID nhan lai nguoi ra khoi khung roi quay lai (giu dung nguoi chu)
+    tracker_config: "config/mcbytepp_person.yaml"
+    mask_mode: "auto"          # McByte++: auto = co CUDA moi bat mask EdgeTAM (loi thi tu chay khong mask) | on | off
 
     # Khoa "nguoi chu": chi cu chi cua nguoi da khoa moi dieu khien robot (can enable_tracking: true)
-    # Chua khoa: cu chi chay cho ung vien (nguoi gan nhat); ung vien lam lock_gesture thi duoc khoa.
-    # false = AI CUNG DIEU KHIEN DUOC (khong khoa nguoi chu). Luu y: moi luc chi nhan dien 1 nguoi, nguoi do
-    # duoc chon theo IoU voi khung truoc (chua co khung thi la nguoi to nhat).
-    # Model 5 lop khong con FollowMe nen lock_gesture phai la 1 trong 5 lop (chi dung khi bat khoa).
-    enable_target_lock: false
-    lock_gesture: "Right"
+    # Chua khoa (SEARCHING): quet thua xem ai dang gio tay, DD-Net chay cho nguoi do; lam lock_gesture -> khoa
+    # track_id cua nguoi do. Khoa roi (LOCKED): chi nhan cu chi cua nguoi chu; lam unlock_gesture -> nha khoa.
+    # false = AI CUNG DIEU KHIEN DUOC (moi luc chi nhan dien 1 nguoi, chon theo IoU voi khung truoc).
+    enable_target_lock: true
+    lock_gesture: "Start"
+    unlock_gesture: "End"      # "" = chi nha khoa khi nguoi chu mat qua lost_grace_sec
     halt_from_any: true        # Halt cua ung vien chua khoa van co hieu luc (dung nham an toan hon bo lo lenh dung)
-    lost_grace_sec: 1.5        # nguoi chu mat: cho noi lai neu ByteTrack doi ID (nen >= lost_sec)
-    candidate_dwell_sec: 5.0   # nhieu nguoi chua khoa: cu bay nhieu giay doi ung vien (>= 3.2 s cua so cu chi; 0 = tat)
+    trust_tracker_ids: "auto"  # auto: tracker co ReID (McByte++) thi CHI tin ID cua tracker khi nguoi chu quay lai;
+                               #   McByte++ tat ReID thi doan them theo vi tri/kich thuoc (reassoc_*). true | false de ep
+    lost_grace_sec: 10.0       # nguoi chu ra khoi khung: cho bay nhieu giay de McByte++ nhan lai
     miss_tolerance_sec: 0.3    # nguoi chu truot vai frame thi chua coi la mat
-    reassoc_dx_ratio: 1.5      # noi lai: lech ngang toi da (tinh theo be rong bbox cu)
-    reassoc_size_ratio: 1.6    # noi lai: ti le chieu cao bbox toi da so voi cu
+    candidate_dwell_sec: 5.0   # du phong khi khong ai gio tay: nhieu nguoi thi cu bay nhieu giay doi ung vien (0 = tat)
+    min_candidate_sec: 1.0     # giu ung vien it nhat bay nhieu giay truoc khi chuyen sang nguoi khac dang gio tay
+    reassoc_dx_ratio: 1.5      # (chi khi khong tin ID tracker) noi lai: lech ngang toi da theo be rong bbox cu
+    reassoc_size_ratio: 1.6    # (chi khi khong tin ID tracker) noi lai: ti le chieu cao bbox toi da so voi cu
+
+    # Quet "ai dang gio tay" luc chua khoa (gesture/hand_activity.py). Chi chay khi SEARCHING va co >= 2 nguoi
+    scan_enable: true          # false = doi ung vien lan luot theo candidate_dwell_sec nhu cu
+    scan_hz: 4.0               # so lan quet / giay (moi lan: 1 MediaPipe Pose / nguoi)
+    scan_max_people: 3         # quet toi da bay nhieu nguoi gan nhat (ngoai ung vien)
+    activity_window_sec: 1.5   # "dang gio tay" = trong bay nhieu giay gan nhat ...
+    activity_min_hits: 2       #   ... co it nhat bay nhieu lan quet thay tay gio len / dua ngang
+    raise_margin: 0.25         # tay gio = co tay cao hon vai + raise_margin * chieu dai than
+    extend_ratio: 0.9          # tay dua ngang = co tay cach vai > extend_ratio * chieu dai than
+
+    # Che do nhe khi khong co ai: chi xu ly idle_hz frame/giay (>= 2 vi watchdog cua trajectory_node la 1 s)
+    idle_hz: 3.0               # 0 = tat (luon xu ly moi frame)
+    idle_after_sec: 2.0
+
+    # Bu chuyen dong camera (CMC cua McByte++) chi bat khi robot dang chay (theo odom). Chua co odom: giu nhu yaml
+    cmc_auto: true
+    odom_topic: "/odom"
+    moving_lin: 0.03           # m/s
+    moving_ang: 0.05           # rad/s
+    moving_hold_sec: 1.0       # dung han bay nhieu giay moi tat CMC
 
     # "" = tu chon (cuda neu co), "cpu", "cuda"
     device: ""

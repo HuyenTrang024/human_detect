@@ -21,6 +21,7 @@ import torch
 from . import config
 from .ddnet_model import load_checkpoint
 from .person_crop import FullFrameDetector, PersonCropper, YoloPersonDetector
+from .position_check import PositionChecker
 from .skeleton_adapter import SkeletonAdapter
 
 
@@ -31,13 +32,17 @@ class GestureResult:
     probs: Optional[np.ndarray]   # (C,) xác suất đã làm mượt
     person: bool                  # có người trong khung hình không
     reason: str = ""
+    position: Optional[str] = None     # OK | TOO_CLOSE | TOO_FAR | OFF_CENTER | None (không có người), đã ổn định
+    position_announce: bool = False    # True = nên báo người dùng ngay frame này
+    position_info: str = ""            # số đo thô của frame (debug)
 
 
 class GestureRecognizer:
     def __init__(self, ckpt_path: str, yolo_weights: Optional[str] = config.YOLO_WEIGHTS,
                  device: str = "cuda" if torch.cuda.is_available() else "cpu",
                  min_ok_ratio: float = 0.6, max_gap_sec: float = 0.6, ema: float = 0.5,
-                 pose_model_path: Optional[str] = None, tracker_cfg: Optional[str] = None):
+                 pose_model_path: Optional[str] = None, tracker_cfg: Optional[str] = None,
+                 tracker_overrides: Optional[dict] = None):
         self.device = torch.device(device)
         self.model, self.meta = load_checkpoint(ckpt_path)
         self.model.to(self.device).eval()
@@ -51,19 +56,44 @@ class GestureRecognizer:
 
         detector = FullFrameDetector() if yolo_weights is None else \
             YoloPersonDetector(yolo_weights, device=None if device == "cpu" else "0",
-                               tracker_cfg=tracker_cfg)
+                               tracker_cfg=tracker_cfg, tracker_overrides=tracker_overrides)
         self.cropper = PersonCropper(detector)
         from .pose_estimate import PoseEstimator
         self.pose = PoseEstimator(model_complexity=0 if "lite" in str(self.meta.get("pose_model", "lite")) else 1,
                                   model_path=pose_model_path)
         self.adapter = SkeletonAdapter()
         self.last_crop = None    # CropResult của frame gần nhất (để vẽ ảnh debug), None = không thấy người
+        self.position = PositionChecker()
+        self._pos_kps = None     # 33 khớp (toạ độ ảnh gốc) của frame vừa xử lý, None = chưa có khung xương
 
         self._buf: Deque[Tuple[float, np.ndarray]] = deque()   # (t, joints) chỉ frame ok
         self._frames: Deque[Tuple[float, bool]] = deque()      # (t, ok) mọi frame, để tính ok_ratio
         self._probs: Optional[np.ndarray] = None
         self._active_id: Optional[int] = None   # track_id người cuối cùng được xử lý (không xoá khi mất người)
         self.window_epoch = 0                   # tăng mỗi lần cửa sổ bị xoá vì đổi người (để node reset bộ lọc lệnh)
+
+    @property
+    def tracker(self):
+        """Đối tượng tracker (McBytePPPersonTracker), None nếu không bật tracking."""
+        return getattr(self.cropper.detector, "tracker", None)
+
+    @property
+    def last_keypoints(self):
+        """33 khớp MediaPipe (toạ độ ảnh gốc) của người vừa xử lý ở frame gần nhất, None = không có khung xương."""
+        return self._pos_kps
+
+    def pose_of_box(self, frame_bgr: np.ndarray, bbox, margin: float = config.CROP_MARGIN):
+        """Chạy pose cho MỘT bbox bất kỳ (không đụng tới cửa sổ cử chỉ / bbox đang theo dõi). Trả về 33 khớp toạ độ
+        ảnh gốc hoặc None. Dùng để quét "ai đang giơ tay" lúc chưa khoá người chủ (gesture/hand_activity.py)."""
+        H, W = frame_bgr.shape[:2]
+        x1, y1, x2, y2 = bbox
+        mw, mh = margin * (x2 - x1), margin * (y2 - y1)
+        x0, y0 = int(max(0, x1 - mw)), int(max(0, y1 - mh))
+        x3, y3 = int(min(W, x2 + mw)), int(min(H, y2 + mh))
+        if x3 - x0 < 8 or y3 - y0 < 8:
+            return None
+        kps = self.pose.get_keypoints(frame_bgr[y0:y3, x0:x3])
+        return None if kps is None else [(x + x0, y + y0, v) for x, y, v in kps]
 
     @property
     def last_tracks(self) -> list:
@@ -74,6 +104,7 @@ class GestureRecognizer:
         self.cropper.reset()
         self.cropper.detector.reset()     # xoá cả bộ nhớ ID của tracker
         self.adapter.reset()
+        self.position.reset()
         self._buf.clear()
         self._frames.clear()
         self._probs = None
@@ -82,6 +113,7 @@ class GestureRecognizer:
     def _new_person(self) -> None:
         """Đổi sang người khác: bỏ khung xương, xác suất và thước đo của người cũ."""
         self.adapter.reset()
+        self.position.reset()
         self._buf.clear()
         self._frames.clear()
         self._probs = None
@@ -95,6 +127,7 @@ class GestureRecognizer:
     def _process_frame(self, frame_bgr: np.ndarray, target_fn=None) -> Tuple[bool, Optional[np.ndarray]]:
         crop = self.cropper.process(frame_bgr, target_fn)
         self.last_crop = crop
+        self._pos_kps = None
         if crop is None or crop.crop.size == 0:
             self.adapter.reset()          # mất người -> quên vị trí/thước đo cũ (giống lúc trích dữ liệu)
             return False, None
@@ -106,6 +139,7 @@ class GestureRecognizer:
         if kps is None:
             return True, None
         full = [(x + crop.offset[0], y + crop.offset[1], v) for x, y, v in kps]
+        self._pos_kps = full
         res = self.adapter.convert(full)
         return True, (None if res is None else np.asarray(res.joints, np.float32))
 
@@ -134,6 +168,10 @@ class GestureRecognizer:
     def update(self, frame_bgr: np.ndarray, t: float, target_fn=None) -> GestureResult:
         """target_fn: xem PersonCropper.process (chọn người theo track_id); None = chọn theo IoU như cũ."""
         person, joints = self._process_frame(frame_bgr, target_fn)
+        raw_pos = self.position.evaluate(None if self.last_crop is None else self.last_crop.person_box,
+                                         frame_bgr.shape[:2], self._pos_kps)
+        pos, announce = self.position.update(raw_pos, t)
+        pos_kw = dict(position=pos, position_announce=announce, position_info=self.position.last_info)
         self._frames.append((t, joints is not None))
         if joints is not None:
             self._buf.append((t, joints))
@@ -141,10 +179,10 @@ class GestureRecognizer:
         window, reason = self._make_window(t)
         if window is None:
             self._probs = None
-            return GestureResult(None, 0.0, None, person, reason)
+            return GestureResult(None, 0.0, None, person, reason, **pos_kw)
 
         x = torch.from_numpy(window).unsqueeze(0).to(self.device)
         p = torch.softmax(self.model(x), dim=1)[0].cpu().numpy()
         self._probs = p if self._probs is None else self.ema * p + (1 - self.ema) * self._probs
         k = int(self._probs.argmax())
-        return GestureResult(self.class_names[k], float(self._probs[k]), self._probs.copy(), person)
+        return GestureResult(self.class_names[k], float(self._probs[k]), self._probs.copy(), person, **pos_kw)

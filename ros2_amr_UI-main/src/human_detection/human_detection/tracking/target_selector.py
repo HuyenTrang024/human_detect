@@ -3,16 +3,21 @@ Chọn và khoá "người chủ" (commander): người duy nhất mà nhánh c�
 
 Máy trạng thái:
     IDLE      không có người nào trong khung
-    SEARCHING chưa khoá ai: cử chỉ chạy cho ỨNG VIÊN (ban đầu là người có bbox to nhất = gần nhất);
-              có từ 2 người trở lên thì cứ candidate_dwell_sec đổi ứng viên sang người kế tiếp, để người
-              đứng xa hơn cũng có lượt được nhận diện (nếu không, người gần nhất không phải người điều
-              khiển sẽ chặn mãi). Ứng viên làm cử chỉ `lock_gesture` (đã được CommandFilter xác nhận)
-              thì được khoá
-    LOCKED    chỉ người chủ (track_id đã khoá) được xử lý cử chỉ, người khác bị bỏ qua
+    SEARCHING chưa khoá ai: cử chỉ chạy cho ỨNG VIÊN. Chọn ứng viên:
+                - có thông tin "ai đang giơ tay" (active_ids, từ gesture/hand_activity.py): ứng viên đứng im mà có
+                  người khác đang giơ tay thì chuyển sang người đó (sau ít nhất min_candidate_sec);
+                - không ai giơ tay (hoặc không có active_ids): ban đầu là người có bbox to nhất (gần nhất); từ 2
+                  người trở lên thì cứ candidate_dwell_sec đổi lần lượt sang người kế tiếp (dự phòng khi bộ lọc
+                  giơ tay bỏ sót).
+              Ứng viên làm cử chỉ `lock_gesture` (mặc định Start, đã được CommandFilter xác nhận) thì được khoá
+    LOCKED    chỉ người chủ (track_id đã khoá) được xử lý cử chỉ, người khác bị bỏ qua.
+              Người chủ làm `unlock_gesture` (mặc định End) -> nhả khoá, về SEARCHING
     LOST      người chủ mất khỏi khung quá miss_tolerance_sec. Không xử lý cử chỉ của ai.
-              Nếu trong lost_grace_sec xuất hiện track MỚI (id lớn hơn mọi id đã thấy trước lúc mất)
-              có vị trí và kích thước gần chỗ cũ thì coi là cùng người (ByteTrack đổi ID) và kế thừa
-              khoá; hết thời gian thì về SEARCHING/IDLE.
+              Tracker trả lại đúng ID cũ (McByte++ nhận lại người bằng ReID) -> về LOCKED.
+              trust_tracker_ids = false (McByte++ tắt ReID): thêm luật đoán "track MỚI (id lớn hơn mọi id đã
+              thấy trước lúc mất) có vị trí và kích thước gần chỗ cũ là cùng người" và kế thừa khoá.
+              trust_tracker_ids = true: KHÔNG đoán (tránh khoá nhầm người khác đứng gần), chỉ tin ID của tracker.
+              Hết lost_grace_sec thì nhả khoá, về SEARCHING/IDLE.
 
 Python thuần, không import ROS. Thời gian `now` do nơi gọi truyền vào (giây).
 """
@@ -20,7 +25,7 @@ Python thuần, không import ROS. Thời gian `now` do nơi gọi truyền vào
 from __future__ import annotations
 
 import math
-from typing import List, Optional, Sequence
+from typing import List, Optional, Sequence, Set
 
 from .types import TrackedPerson
 
@@ -30,11 +35,15 @@ IDLE, SEARCHING, LOCKED, LOST = "IDLE", "SEARCHING", "LOCKED", "LOST"
 
 
 class TargetSelector:
-    def __init__(self, lock_gesture: str = "Right", lost_grace_sec: float = 1.5,
+    def __init__(self, lock_gesture: str = "Start", lost_grace_sec: float = 1.5,
                  miss_tolerance_sec: float = 0.3, reassoc_dx_ratio: float = 1.5,
                  reassoc_size_ratio: float = 1.6, min_conf: float = 0.4,
-                 candidate_dwell_sec: float = 5.0):
+                 candidate_dwell_sec: float = 5.0, unlock_gesture: str = "",
+                 trust_tracker_ids: bool = False, min_candidate_sec: float = 1.0):
         self.lock_gesture = lock_gesture
+        self.unlock_gesture = unlock_gesture     # "" = không nhả khoá bằng cử chỉ (chỉ nhả khi mất người)
+        self.trust_tracker_ids = trust_tracker_ids
+        self.min_candidate_sec = min_candidate_sec   # giữ ứng viên ít nhất bấy nhiêu giây trước khi chuyển (chống nhảy)
         self.lost_grace_sec = lost_grace_sec
         self.miss_tolerance_sec = miss_tolerance_sec
         self.reassoc_dx_ratio = reassoc_dx_ratio
@@ -61,9 +70,11 @@ class TargetSelector:
         return self.locked_id if self.state == LOCKED else None
 
     # ------------------------------------------------------------------
-    def update(self, tracks: Sequence[TrackedPerson], now: float) -> Optional[int]:
+    def update(self, tracks: Sequence[TrackedPerson], now: float,
+               active_ids: Optional[Set[int]] = None) -> Optional[int]:
         """
-        Gọi mỗi frame ngay sau khi tracker chạy. Trả về:
+        Gọi mỗi frame ngay sau khi tracker chạy. active_ids: những người đang giơ tay (None = không có thông tin,
+        chọn ứng viên theo kích thước + lần lượt như cũ). Trả về:
             track_id : chạy cử chỉ cho người này
             NO_TARGET: không chạy cử chỉ cho ai (LOST)
             None     : không có ý kiến (không còn ai trong khung)
@@ -82,8 +93,14 @@ class TargetSelector:
             self.state, self.candidate_id = IDLE, None
             return None
         by_size = sorted(people, key=lambda t: t.width * t.height, reverse=True)
+        active = [t.track_id for t in by_size if active_ids and t.track_id in active_ids]   # to nhất trước
         if self.candidate_id not in ids:
-            self.candidate_id, self._cand_since = by_size[0].track_id, now
+            self.candidate_id, self._cand_since = (active or [by_size[0].track_id])[0], now
+        elif active:
+            if (self.candidate_id not in active and now - self._cand_since >= self.min_candidate_sec):
+                self.candidate_id, self._cand_since = active[0], now     # ứng viên đứng im, người khác giơ tay
+            elif self.candidate_id in active:
+                self._cand_since = now          # đang làm động tác: đếm lại thời gian, không bị đổi lượt
         elif (self.candidate_dwell_sec > 0 and len(by_size) > 1
               and now - self._cand_since >= self.candidate_dwell_sec):
             order = [t.track_id for t in by_size]
@@ -93,7 +110,7 @@ class TargetSelector:
         return self.candidate_id
 
     def _update_locked(self, people, ids, prev_max, now) -> Optional[int]:
-        if self.locked_id in ids:                              # kể cả LOST: ByteTrack tìm lại đúng ID cũ
+        if self.locked_id in ids:                              # kể cả LOST: tracker tìm lại đúng ID cũ
             me = next(t for t in people if t.track_id == self.locked_id)
             self.state = LOCKED
             self._last_bbox, self._last_seen, self._missing_since = me.bbox, now, None
@@ -104,7 +121,7 @@ class TargetSelector:
             self._id_floor = prev_max
             self._lost_since = now
 
-        match = self._reassociate(people)
+        match = None if self.trust_tracker_ids else self._reassociate(people)
         if match is not None:
             self.locked_id, self.state, self._missing_since = match.track_id, LOCKED, None
             self._last_bbox, self._last_seen = match.bbox, now
@@ -142,8 +159,20 @@ class TargetSelector:
         return best
 
     # ------------------------------------------------------------------
-    def observe_command(self, cmd: str, now: float) -> None:
-        """Báo lệnh đã lọc ổn định của frame trước. Ứng viên làm lock_gesture -> khoá."""
+    def observe_command(self, cmd: str, now: float) -> Optional[str]:
+        """
+        Báo lệnh đã lọc ổn định. Trả về sự kiện để nơi gọi log / reset bộ lọc:
+            "LOCK"   ứng viên làm lock_gesture -> khoá người đó
+            "UNLOCK" người chủ làm unlock_gesture -> nhả khoá, về SEARCHING
+            None     không có gì đổi
+        """
         if self.state == SEARCHING and cmd == self.lock_gesture and self.candidate_id is not None:
             self.locked_id, self.state = self.candidate_id, LOCKED
             self._missing_since, self._last_seen = None, now
+            return "LOCK"
+        if self.state == LOCKED and self.unlock_gesture and cmd == self.unlock_gesture:
+            self.candidate_id, self._cand_since = self.locked_id, now   # vẫn là ứng viên, phải làm lại Start
+            self.locked_id, self.state = None, SEARCHING
+            self._missing_since, self._last_bbox = None, None
+            return "UNLOCK"
+        return None

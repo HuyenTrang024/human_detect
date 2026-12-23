@@ -10,6 +10,8 @@
 - Package `human_detection` (Python, mới viết) subscribe `/image_front`, nhận diện cử chỉ, rồi publish lệnh.
 - **Mở rộng (2026-10-19):** theo dõi mọi người bằng ByteTrack (ID ổn định), chỉ nghe lệnh của "người chủ" đã khoá bằng cử chỉ `FollowMe`,
   và dự đoán quỹ đạo từng người (`trajectory_node`) để sau này robot dừng/đổi hướng tránh người. **Chưa làm phần né người.**
+- **Mở rộng (2026-11-05):** thêm đánh giá nguy cơ va chạm `SAFE/WARN/DANGER` từ quỹ đạo dự đoán (`/people/collision_risk`), kiểm tra vị trí đứng
+  (`/gesture/position`), công cụ đo sai số quỹ đạo và test (mục 32–38). **Mới chỉ cảnh báo, chưa có gì dùng nó để dừng robot.**
 
 ```
 Camera ─► camera node ─► /image_front ─► gesture_node ───────────────────────────────────────────► /gesture      (lệnh đã lọc)
@@ -21,6 +23,8 @@ Camera ─► camera node ─► /image_front ─► gesture_node ────�
    gesture_node cũng chạy ByteTrack (cùng một lần YOLO) rồi publish thêm:
         /people/tracks (mọi người, id) ─► trajectory_node ─► /people/trajectories (JSON), /people/markers
         /people/target_id, /people/target_state  (người chủ đã khoá)  ─► trajectory_node gắn is_commander
+        trajectory_node ─► /people/collision_risk  (SAFE | WARN | DANGER; chỉ khi use_ground: true)
+        gesture_node    ─► /gesture/position       (OK | TOO_CLOSE | TOO_FAR | OFF_CENTER | NONE)
 ```
 
 ## Cấu trúc thư mục
@@ -48,16 +52,19 @@ human_detect/
 │           │   │   ├── trajectory_node.py ← NODE: dự đoán quỹ đạo từng người (nhận /people/tracks)
 │           │   │   ├── record_node.py     thu dataset cử chỉ từ camera robot
 │           │   │   └── video_publisher.py công cụ test: phát video/webcam lên /image_front
-│           │   ├── gesture/               pipeline copy từ code gốc (sửa import cho package) + command_filter.py
+│           │   ├── gesture/               pipeline copy từ code gốc (sửa import cho package) + command_filter.py + position_check.py
 │           │   ├── tracking/              Python thuần, không import ROS: person_tracker (YOLO+ByteTrack), target_selector
-│           │   │                          (khoá người chủ), kalman_cv, trajectory_predictor, camera_model, types
+│           │   │                          (khoá người chủ), kalman_cv, trajectory_predictor, camera_model, types,
+│           │   │                          collision_risk (nguy cơ va chạm, mục 33)
 │           │   ├── utils/image_utils.py   chuyển sensor_msgs/Image <-> numpy
-│           │   └── tools/tracking_demo.py chạy thử tracking + quỹ đạo trên video, KHÔNG cần ROS
+│           │   └── tools/                 tracking_demo (chạy trên video) và eval_trajectory (đo sai số trên dữ liệu ghi), KHÔNG cần ROS
 │           ├── config/gesture_params.yaml, bytetrack_person.yaml, camera_model.yaml, trajectory_params.yaml
 │           ├── launch/gesture.launch.py, people_tracking.launch.py
+│           ├── test/                  test_collision_risk, test_position_check, test_eval_trajectory (Python thuần, mục 35)
 │           ├── models/best.pt, ddnet_gesture.pt, pose_landmarker_lite.task
 │           ├── scripts/setup_venv.sh      ← tạo venv để chạy trên robot
 │           ├── docs/INTERFACE.md          topic và bảng số hiệu /gesture cho web/backend
+│           ├── docs/KIEN_TRUC.md          kiến trúc, đầu vào/ra, ưu nhược điểm, việc còn thiếu (mục 36)
 │           └── requirements.txt, setup.py, setup.cfg, package.xml, resource/, README.md
 │       (ngoài ra có README.md ở gốc workspace `ros2_amr_UI-main/`)
 ├── install_ros2_jazzy.sh                  script cài ROS 2 + thư viện
@@ -397,6 +404,79 @@ human_detect/
     - **Đã sửa:** `KEYPOINT_DIR` mặc định trong `gesture/config.py` từ `data/keypoints` (bản RoCoG 7 lớp cũ) sang `data/keypoints_v3`. Bản copy `config.py` trong gói ROS không dùng đường dẫn này nên không đổi.
       `ANNOTATION_DIR` và `DATASET_ROOT` mặc định vẫn là `Dataset/real_ground`; dùng `Dataset_Used` thì truyền `--ann-dir`.
 
+### 2026-11-05
+
+32. **Đối chiếu với gói ROS và chốt `ros2_amr_UI-main` là code chính.** Trong lúc làm phần dự báo quỹ đạo, tôi đã viết thêm ở thư mục train
+    (`Human Detection/Human Detection/`): ByteTrack trong `PersonCropper` (`use_tracking`, `YoloPersonDetector.track()`), package `motion/`
+    (Kalman trên toạ độ mặt đất **dùng depth RealSense**, `risk.py`), `apps/predict_motion.py`, `apps/record_trajectory.py`, `training/eval_trajectory.py`.
+    Sau đó mới đối chiếu và thấy gói ROS **đã có sẵn** ByteTrack nhiều người (`PersonTracker`), khoá người chủ (`TargetSelector`), Kalman nhiều người
+    (`TrajectoryPredictor`), `CameraModel` (pixel → mét bằng điểm chân, **không cần depth**) và `trajectory_node` (mục 15, 16).
+    - Bản ở thư mục train **trùng và kém hơn** (không nối vào node, và camera robot không có depth: `camera_handler.cpp` chỉ có
+      `enable_stream(RS2_STREAM_COLOR, ...)`, hai topic duy nhất là `/image_front`, `/image_rear`), nên **không chép sang gói ROS**.
+    - Chỉ đưa sang những thứ gói chưa có: mục 33 (nguy cơ va chạm), 34 (vị trí đứng), 35 (đo sai số + test).
+    - **Phần trùng ở thư mục train vẫn còn, chưa commit, chưa dọn** (`motion/`, `apps/predict_motion.py`, `apps/record_trajectory.py`, `training/eval_trajectory.py`,
+      và các dòng ByteTrack thêm vào `person_crop.py`, `gesture_recognizer.py`, `config.py`). Chờ quyết định xoá/hoàn tác (xem Việc tiếp theo 7).
+      Các file `demo_camera.py`, `robot_control.py`, `config.py`, `gesture_recognizer.py` ở đó còn lẫn thay đổi có từ trước, cần tách khi dọn.
+
+33. **Nguy cơ va chạm robot–người.**
+    - **`tracking/collision_risk.py`** (Python thuần, không import ROS), hệ toạ độ x trước / y trái: robot là hình tròn `robot_radius` chạy thẳng +x với `robot_vx`;
+      mỗi người dùng vị trí hiện tại + các điểm dự đoán (nội suy tuyến tính mỗi 0,05 s); `d_eff(t) = khoảng cách − sigma_k·σ(t)`;
+      `DANGER` nếu < `robot_radius + person_radius` (0,70 m), `WARN` nếu thêm `risk_warn_margin` (0,60 m), còn lại `SAFE`.
+    - **`trajectory_node.py`:** topic mới `/people/collision_risk` (JSON: `level` tệ nhất + `people[]` sắp theo nguy hiểm, có `is_commander`), luôn publish mỗi frame có tracks.
+      **Chỉ khi `use_ground: true`** (quỹ đạo tính bằng mét); ở chế độ pixel thì log cảnh báo và tắt. Tham số mới trong `trajectory_params.yaml`:
+      `enable_collision_risk, robot_radius, person_radius, risk_sigma_k, risk_warn_margin, robot_vx, cmd_vel_topic, log_csv_path`.
+      Mọi giá trị là khởi điểm **chưa đo** (`robot_radius` phải đặt theo robot thật).
+    - **Phát hiện khi test:** với `accel_std = 1,0` mặc định, `sigma` của dự đoán là 0,53 m ở 1 s nhưng **2,03 m ở 2 s** (tăng ~t²). `risk_sigma_k = 1,0` làm người
+      **đứng yên cách 2,5 m bị DANGER dù robot đứng yên** (báo động giả). Đã đặt mặc định `risk_sigma_k = 0,5` (đứng yên 2,0 m = WARN, ≥ 2,5 m = SAFE; đi thẳng vào robot
+      từ 3,5 m vẫn DANGER) và thêm test hồi quy. Giá trị đúng phải chọn bằng dữ liệu thật (mục 35).
+    - **Lỗi đã biết, CHƯA sửa:** `robot_vx` làm **chuyển động robot bị cộng hai lần**. Kalman chạy trong hệ camera (gắn trên robot) nên vận tốc tương đối đã chứa chuyển động của robot.
+      Ví dụ người đứng yên cách 4 m, robot tiến 0,5 m/s: Kalman đo `vx = −0,50`; `d_eff` nhỏ nhất = +0,53 m khi `robot_vx = 0` nhưng −0,47 m khi `robot_vx = 0,5`.
+      Test `test_robot_driving_into_stationary_person_is_danger` và tham số `cmd_vel_topic` đang trộn hai hệ quy chiếu (cho người đứng yên trong hệ camera rồi đặt `robot_vx`).
+      Hai hướng sửa: **A** giữ hệ camera và đặt `robot_vx = 0` (sửa mặc định, test, tài liệu); **B** bù chuyển động bằng odometry (cần `/odom` hoặc TF `odom → base_link`).
+    - **Chưa có node nào dùng `/people/collision_risk` để dừng robot** (tìm trong cả workspace). Chỉ là cảnh báo.
+
+34. **Kiểm tra vị trí đứng (`position_check`).** Chép `gesture/position_check.py` (bản có sẵn ở thư mục train, chưa commit) sang gói và nối vào pipeline:
+    - `gesture/config.py` thêm các hằng số `POS_*` (ngưỡng chưa đo); `GestureRecognizer` thêm `position`, `position_announce`, `position_info` vào `GestureResult`
+      (reset cùng `adapter` khi đổi người); `gesture_node` publish `/gesture/position` (`OK|TOO_CLOSE|TOO_FAR|OFF_CENTER|NONE`, đã làm ổn định, không nhấp nháy),
+      thêm `position`, `position_info` vào `/gesture/raw`, và log khi cần nhắc người dùng.
+    - **Đã chạy thử bằng model thật của gói** (YOLO + ByteTrack + MediaPipe + DD-Net, CPU) trên ảnh người từ `Merged_Human_Dataset`: ra `TOO_FAR` / `TOO_CLOSE` kèm số đo hợp lý
+      (ví dụ `h=0.24`, `h=0.38 off=0.45 edges=left`); thông báo xuất hiện đúng sau khi giữ ổn định 0,7 s; ảnh trống → `None`.
+
+35. **Công cụ đo sai số quỹ đạo và test.**
+    - `tools/eval_trajectory.py` (không cần ROS): đọc CSV `t, track_id, x, y, std` do `trajectory_node` ghi khi đặt `log_csv_path`, chạy lại `TrajectoryPredictor`, in sai số
+      trung bình / p90, **độ phủ 95%** (tỉ lệ vị trí thật nằm trong 2,448σ; thấp hơn nhiều so với 95% = sigma bị đánh giá thấp), ADE/FDE, và `--sweep` nhiều `accel_std`.
+      Bổ sung cho `tools/tracking_demo.py` (đo trên video). Không ghép cặp dự đoán/thực tế qua chỗ đứt track.
+    - `test/` có 3 file, **20 test, đã chạy 20/20 qua** (env conda `human_detect`): nguy cơ va chạm, vị trí đứng, công cụ đo. Env này **chưa có `pytest`** nên chạy bằng đoạn runner nạp theo đường dẫn file
+      (thư mục tên `test` trùng package chuẩn của Python nên không `import test.xxx` được); trên robot dùng `python -m pytest test -q` từ `src/human_detection` (`package.xml` đã có `python3-pytest`).
+    - **Chưa chạy `gesture_node` / `trajectory_node` như node ROS** (env `human_detect` không có `rclpy`); mới `py_compile` và chạy các lớp bên trong.
+
+36. **Tài liệu.** `docs/KIEN_TRUC.md` (mới, viết cho gói ROS: luồng, đầu vào/ra, ưu nhược điểm, cải thiện, còn thiếu gì, tham số, lệnh); cập nhật `README.md` của gói
+    (topic mới, mục 5 đo sai số/test), `docs/INTERFACE.md` (mục 3.1 `/people/collision_risk`, `/gesture/position`), `ros2_amr_UI-main/README.md`.
+    Sửa `README.md` của gói: model là `v3_5cls` (`models/ddnet_gesture.pt` trùng md5 với `checkpoints/v3_5cls/best.pt`), không phải `v2_5cls`.
+    Xoá `KIEN_TRUC.md` cũ ở thư mục train (nó mô tả code train, không phải code chính).
+    Thêm `docs/KIEN_TRUC_CHI_TIET.md`: giải thích từng khối (YOLO, ByteTrack + TargetSelector, MediaPipe, SkeletonAdapter, DD-Net, CommandFilter, CameraModel, Kalman, collision_risk) kèm
+    lý thuyết và ví dụ bằng số tính từ chính code của gói; đã đối chiếu mã nguồn ByteTrack (ultralytics 8.4.183) và kiến trúc `best.pt` (yolov5n, 2.508.659 tham số, stride 8/16/32).
+    Có bản Word `docs/KIEN_TRUC_CHI_TIET.docx` (A4, bảng 7 cột ở mục 6 đặt trang ngang). Đây là **bản chụp** tạo từ file `.md` bằng script docx-js (không nằm trong repo); sửa `.md` thì phải tạo lại.
+    Máy không có LibreOffice/Word nên chưa xem được ảnh render; mới xác thực cấu trúc XSD và đối chiếu nội dung với `.md` (27 bảng, 40 tiêu đề, 10 liên kết nội bộ, đủ 71 dòng code).
+
+37. **Độ nhạy của `CameraModel` (cách không dùng depth).** Tính bằng chính `CameraModel` với tham số mặc định **chưa đo** (cao 0,5 m, cúi 0°, FOV 69°, ảnh 640×360):
+    - **Sai chiều cao khai báo** 10% → khoảng cách sai đúng 10%. **Sai góc cúi** khai 2° / 5°: người thật ở 3 m tính ra 2,47 / 1,94 m (−18% / −35%); ở 4 m tính ra 3,11 / 2,33 m (−22% / −42%).
+      Góc cúi là tham số nhạy và khó đo nhất.
+    - **Sai 4 pixel ở đáy bbox:** khoảng ±0,07 m ở 2 m, ±0,16 m ở 3 m, ±0,28 m ở 4 m, ±0,6 m ở 6 m (`std` của phép đo `foot` tăng ∝ x²).
+    - **Vùng mù:** nửa góc nhìn dọc ≈ 21° nên với camera cao 0,5 m, cúi 0° thì chỉ thấy chân người khi cách ≳ 1,3 m. Gần hơn buộc dùng cách `height` (`std ≥ 0,3 m`);
+      người thật cao 1,5 m / 1,9 m thay vì 1,7 m làm khoảng cách tính ra sai khoảng +13% / −11%.
+    - **Robot tự chuyển động (chưa bù):** người đứng yên cách 3 m, robot quay 20°/s → camera báo người chạy 1,05 m/s; dự đoán sau 2 s lệch 0,93 m so với vị trí thật trong hệ camera.
+    - Mới chỉ tính trên mô hình, **chưa đo bằng camera/người thật**.
+
+38. **Rà soát yêu cầu đề tài (bỏ ReID), các chỗ còn hổng:**
+    - **Không có phát hiện vật** (YOLO chỉ lớp person). `camera/lib/libunilidar_sdk2.a` (SDK LiDAR Unitree) có trong repo nhưng không file nào trong package `camera` tham chiếu; chưa rõ LiDAR do phần Navigation xử lý hay không.
+    - **Camera sau không được dùng:** `/image_rear` có publish nhưng không có gì trong `human_detection` đọc nó, trong khi `MoveInReverse` điều khiển robot lùi 0,15 m/s.
+    - **Không node nào nhận `/people/collision_risk`**; chưa có khâu an toàn ưu tiên `DANGER`/`Halt` hơn lệnh cử chỉ.
+    - **Mặc định `enable_target_lock` mâu thuẫn:** `gesture_node.py` khai báo `True`, `gesture_params.yaml` đặt `false` (cố ý từ mục 22). Chạy bằng launch thì tắt, `ros2 run` không nạp yaml thì bật.
+    - Dự báo hiện là Kalman, **không phải mô hình học sâu**; chỉ nên thêm mô hình học khi `eval_trajectory` cho thấy nó thắng Kalman trên dữ liệu thật.
+    - Chưa có test cho `TargetSelector`, `CommandFilter`, `CameraModel`, `TrajectoryPredictor` (đều Python thuần, test được ngay).
+    - Chi tiết từng mục ở [src/human_detection/docs/KIEN_TRUC.md](ros2_amr_UI-main/src/human_detection/docs/KIEN_TRUC.md).
+
 ### 2026-12-17
 
 32. **Lấy bản 7 lớp của Trang (commit `6102aac`, 16/12): thêm Start, End.** Merge `--ff-only trang/main` vào nhánh `trang`.
@@ -507,6 +587,14 @@ human_detect/
 - [ ] Gửi Trang dữ liệu mới (None, Start/End tua chậm, file chia `all8_*`, `robot8_*`)
 - [ ] Báo Trang: thay đổi dữ liệu (21 clip Start, 50 clip None), `CLASS_NAMES` có None; nhầm Halt/MoveForward → End trên S17
 - [ ] None mới có 15 clip train, nên quay thêm người đứng yên/đi lại
+- [x] Thêm nguy cơ va chạm `/people/collision_risk`, `/gesture/position`, `tools/eval_trajectory`, 20 test (mục 33–35); 20/20 test qua, **chưa chạy như node ROS**
+- [x] Viết `docs/KIEN_TRUC.md` cho gói ROS, cập nhật README / INTERFACE (mục 36)
+- [ ] **Sửa lỗi `robot_vx` cộng chuyển động robot hai lần** (mục 33): chọn hướng A (`robot_vx = 0`) hoặc B (bù odometry)
+- [ ] Đo camera (chiều cao, **góc cúi**) và kích thước robot; điền `camera_model.yaml`, `robot_radius`; kiểm chứng toạ độ mét lúc robot đứng yên (mục 37)
+- [ ] Nối `/people/collision_risk` vào khâu dừng/giảm tốc (cần nhóm Navigation đồng ý; `DANGER` và `Halt` ưu tiên hơn cử chỉ)
+- [ ] Quyết định phần trùng ở thư mục train (mục 32): xoá/hoàn tác hay giữ
+- [ ] Camera sau `/image_rear` chưa dùng (robot có lệnh lùi); chưa có phát hiện vật cản (mục 38)
+- [ ] Quay dữ liệu negative (người đi lại, vẫy tay) và đo tỉ lệ báo nhầm lệnh trên giờ; thêm lớp `None` nếu cần
 
 ## Việc tiếp theo
 
@@ -564,6 +652,18 @@ cd ros2_amr_UI-main && python3 -m colcon build --symlink-install --packages-sele
    Chạy `python -m human_detection.tools.tracking_demo --video ... --stride 3` (từ `src/human_detection`) để mô phỏng CPU xử lý chậm.
 6. Thống nhất với nhóm: có publish thêm depth của RealSense từ package `camera` không (để ước lượng khoảng cách chính xác hơn), có `/odom` để bù
    chuyển động robot không, và ai quyết định dừng/đổi hướng khi người sắp vào đường đi.
+7. **Dọn phần trùng ở thư mục train** (mục 32), cần quyết định trước: xoá `motion/`, `apps/predict_motion.py`, `apps/record_trajectory.py`, `training/eval_trajectory.py`,
+   và hoàn tác các dòng ByteTrack tôi thêm vào `person_crop.py`, `gesture_recognizer.py`, `config.py`. Cẩn thận với `demo_camera.py`, `robot_control.py` (có sửa đổi từ trước, không phải của phần này).
+8. **Kiểm tra trên robot thật** (chưa làm ở mục 33–35): `colcon build`, chạy `people_tracking.launch.py`, rồi
+   ```bash
+   ros2 topic echo /gesture/position
+   ros2 topic echo /people/trajectories
+   ros2 topic echo /people/collision_risk        # chỉ có khi đặt use_ground: true trong trajectory_params.yaml
+   ```
+   Đo camera trước (mục 37). Kiểm chứng toạ độ: đặt người đứng yên ở 1,5 / 2 / 3 / 4 m (và lệch trái/phải) **lúc robot đứng yên**, so với `x, y` trong `/people/trajectories`.
+9. **Đo sai số quỹ đạo thật:** đặt `log_csv_path` trong `trajectory_params.yaml`, cho vài người đi (thẳng, rẽ, dừng đột ngột, đi chéo nhau), rồi
+   `python -m human_detection.tools.eval_trajectory --data quan_sat.csv --sweep 0.3 0.6 1.0 2.0` từ `src/human_detection`. Chọn `accel_std` sao cho độ phủ 95% khoảng 90–95%, rồi chỉnh `risk_sigma_k`.
+10. Viết test cho `TargetSelector`, `CommandFilter`, `CameraModel`, `TrajectoryPredictor` (Python thuần), để khoá hành vi hiện tại trước khi sửa (mục 38).
 
 ## Ghi chú và lỗi đã gặp
 
@@ -588,6 +688,10 @@ cd ros2_amr_UI-main && python3 -m colcon build --symlink-install --packages-sele
   tới lượt, nên cử chỉ `FollowMe` ngắn hơn cửa sổ 3,2 s có thể bị bỏ lỡ khi có nhiều người.
 - Người chủ mất khỏi khung: chỉ nối lại với track MỚI (id lớn hơn mọi id đã thấy trước lúc mất) gần chỗ cũ; nối lại thì bộ lọc lệnh reset về `Attention`
   và người đó phải làm lại cử chỉ.
+- **`risk_sigma_k` và `accel_std` phải chỉnh cùng nhau:** `sigma` của dự đoán tăng ~t² (0,53 m ở 1 s, 2,03 m ở 2 s với `accel_std = 1,0`), nên trừ nhiều `sigma` thì người đứng yên ở xa cũng bị báo động.
+- **`robot_vx` của `trajectory_node` hiện không dùng được đúng** khi robot đang chạy (cộng chuyển động hai lần, mục 33). Để `0` cho tới khi sửa.
+- Môi trường conda `base` không có torch, ultralytics, mediapipe; phải `conda activate human_detect`. Env này có `lap` (không phải `lapx` như `requirements.txt`), `rclpy` thì không có (cần `source /opt/ros/<distro>/setup.bash`).
+- Thư mục `test/` trong package trùng tên package chuẩn `test` của Python: chạy bằng `python -m pytest test -q` từ `src/human_detection`, đừng `import test.xxx`.
 - Lỗi `PoseLandmarker.__del__ ... NoneType` khi tắt `demo_camera.py` là vô hại. Trong node đã gọi `close()` để tránh lỗi này.
 - **Venv + ROS 2**: phải tạo venv với `--system-site-packages`, và node phải chạy bằng python của venv (xem mục 10). Venv thường sẽ không thấy được thư viện của ROS.
   Nếu venv nằm trong workspace thì cần có file `COLCON_IGNORE` (script đã tự tạo).

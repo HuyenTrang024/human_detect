@@ -1,0 +1,66 @@
+# Tham so McByte++ cho tracking nguoi (human_detection/tracking/mcbytepp, chuyen tu
+# https://github.com/tstanczyk95/McBytePlusPlus, Apache-2.0). Mac dinh = gia tri trong demo_track__with_reid.py cua
+# McByte++, tru cac muc danh dau [robot]. Cac con so "frame" tinh theo so frame DUOC XU LY (co mask EdgeTAM thi laptop
+# chi khoang 8-15 FPS, it hon 30 FPS cua camera).
+tracker_type: mcbytepp
+
+# --------------------------------------------------------------------------------------------------- ghep (ByteTrack)
+track_thresh: 0.6         # det > muc nay: vong ghep 1; det > track_thresh + new_track_margin moi tao track moi
+new_track_margin: 0.1
+low_thresh: 0.1           # det low_thresh..track_thresh: vong ghep 2 (nhu ByteTrack)
+track_buffer: 30          # giu track mat dau toi da track_buffer * frame_rate / 30 frame, het thi xoa
+frame_rate: 30            #   (ID van nam trong bo nho nguoi ben duoi)
+max_cost_1: 0.9           # nguong chi phi cua 3 vong ghep (McByte++ goc)
+max_cost_2: 0.5
+max_cost_unconfirmed: 0.7
+
+# --------------------------------------------------------------------------------------------------- mask EdgeTAM
+use_mask: true            # false = McByte++ khong mask (nhe, chay duoc CPU / robot)
+mask_checkpoint: models/edgetam.pt     # tuong doi theo thu muc goi; tai o github.com/facebookresearch/EdgeTAM
+mask_model_cfg: configs/edgetam.yaml   # cau hinh hydra trong goi sam2 cua EdgeTAM
+mask_device: ""           # "" = theo --device cua YOLO, khong co thi cuda
+mask_bf16: true           # autocast bfloat16 nhu McByte++ goc (GPU Ampere tro len)
+min_mm1: 0.9              # cap ghep mo ho: mask phai nam gon >= 90% trong khung det moi duoc dung
+min_mm2: 0.05             #   va lap >= 5% khung det; khi do chi phi giam di ti le lap (mm2)
+with_mask_removal: true   # [robot] xoa mask cua track da bi xoa (McByte++ goc: tat). Tat thi mask cua moi nguoi
+                          #   da di khoi tiep tuc duoc EdgeTAM tinh mai: raw_multi.mp4 (73 s) so mask 4 -> 16, GPU
+                          #   dinh 570 -> 1294 MB va cham dan. Chay lau tren robot bat buoc bat
+with_mask_update: false   # tao lai mask khi mask lech khoi khung (mm1 < 0.5) (McByte++ mac dinh tat)
+mask_update_every_k_frames: 1
+
+# --------------------------------------------------------------------------------------------------- CMC
+cmc_method: orb           # orb | sparseOptFlow | ecc | none. Camera dung yen thi de none cho nhe
+cmc_downscale: 4
+cmc_interval: 1
+
+# --------------------------------------------------------------------------------------------------- ReID
+# Nguoi bi xoa (mat > track_buffer) co du dac trung thi duoc cat vao bo nho. Track MOI (<= reid_new_max_len frame)
+# co du reid_min_updates dac trung thi so cosine voi bo nho: >= reid_sim_thresh va hai ben la lua chon tot nhat cua
+# nhau -> nhan lai ID cu. Trong luc cho, ID xuat ra la so am (ve khung xam "ID ?").
+output_provisional: false # false = KHONG xuat track dang cho ReID: node ROS, TargetSelector, IMM
+                          #   chi thay ID da chot. Doi lai nguoi moi xuat hien tre toi reid_new_max_len frame (~2 s o
+                          #   8-10 FPS). Script live_mcbytepp_test tu bat de ve khung xam "ID ?"
+reid_backend: osnet       # osnet | hist | none (tat ReID: chi con ByteTrack + mask)
+reid_weights: models/osnet_ain_x1_0_msmt17.pth   # [robot] McByte++ goc dung osnet_x1_0 "sports" cua GTA-link (train
+                          #   tren bong da / bong ro). Doi model thi PHAI do lai reid_sim_thresh
+reid_device: ""
+reid_sim_thresh: 0.80     # McByte++ goc: 0.8 voi model sports. osnet_ain_x1_0 MSMT17 (do tren cross.mp4):
+                          #   cung nguoi p5 0.81-0.87, khac nguoi max 0.78 -> cung 0.80
+reid_new_max_len: 20      # [robot] goc 10. Nguoi di vao tu mep anh: cac frame dau cham mep nen khong lay dac trung,
+                          #   10 frame thuong khong du 2 mau -> bi chot la nguoi moi
+reid_min_updates: 2       # so dac trung can co truoc khi so (goc dem 2 lan moi mau nen thuc chat la 1)
+reid_min_frame_gap: 5     # lay dac trung toi da 1 lan / 5 frame cho moi track
+reid_min_det_score: 0.6
+reid_min_box_area: 1024
+reid_min_box_w: 25
+reid_min_box_h: 50
+reid_border_margin: 4     # khung cach mep anh <= chung nay pixel = cham mep
+reid_border_sides: none   # [robot] khung cham mep nao thi KHONG lay dac trung: all (goc McByte++) | lr (trai/phai)
+                          #   | none. Camera robot thap: nguoi gan luon bi cat dau o mep tren, nguoi di vao dung sat
+                          #   mep trai/phai. cross.mp4: nguoi quay lai dung sat mep trai+tren > 70 frame -> voi "all"
+                          #   khong co dac trung nao, bi cap ID moi; voi "none" nhan lai dung ID cu, do giong 0.97
+reid_max_feats: 50        # so dac trung giu cho moi track (lay trung binh)
+reid_include_lost: true   # [robot] ca track dang mat dau cung la ung vien (goc: chi nguoi da bi xoa sau
+                          #   track_buffer). Tat thi nguoi ra khoi khung < ~1 s roi vao cho khac se bi ID moi
+bank_size: 0              # so nguoi toi da trong bo nho; 0 = khong gioi han (nhu goc)
+bank_max_age: 0           # quen nguoi vang mat qua chung nay frame; 0 = khong bao gio quen (nhu goc)

@@ -23,6 +23,7 @@ Tài liệu:
 - [KET_QUA_HUAN_LUYEN.md](KET_QUA_HUAN_LUYEN.md): kết quả từng mô hình, đầu vào/đầu ra từng khối
 - [BAO_CAO_HUAN_LUYEN.md](BAO_CAO_HUAN_LUYEN.md): báo cáo huấn luyện đầy đủ
 - [DATASET_ROBOT.md](DATASET_ROBOT.md): dataset (robot + RoCoG), ID người và số video theo train/validation/test
+- [BAO_CAO_THUAT_TOAN_TRACKING.docx](BAO_CAO_THUAT_TOAN_TRACKING.docx): báo cáo công thức và hình minh họa từng thuật toán theo dõi, dự đoán quỹ đạo, nguy cơ va chạm
 - [NHAT_KY.md](NHAT_KY.md): nhật ký làm việc
 
 ## Cấu trúc thư mục
@@ -55,6 +56,7 @@ human_detect/
 ├── BAO_CAO_HUAN_LUYEN.md              báo cáo huấn luyện
 ├── KET_QUA_HUAN_LUYEN.md              kết quả YOLO, MediaPipe, DD-Net
 ├── DATASET_ROBOT.md                   mô tả dataset
+├── BAO_CAO_THUAT_TOAN_TRACKING.docx   báo cáo thuật toán tracking / quỹ đạo
 └── NHAT_KY.md                         nhật ký làm việc
 ```
 

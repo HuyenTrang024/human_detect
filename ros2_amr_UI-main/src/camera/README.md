@@ -1,8 +1,15 @@
 # Gói ROS 2 Camera Node (Intel RealSense D435 / D435i / D455)
 
-Gói ROS 2 này quản lý việc thu thập dữ liệu hình ảnh từ 2 camera Intel RealSense (Camera trước và Camera sau) và xuất bản dữ liệu hình ảnh (Color BGR8) lên 2 ROS 2 topic:
-- `/image_front` (Camera trước)
-- `/image_rear` (Camera sau)
+Gói ROS 2 này quản lý việc thu thập dữ liệu hình ảnh từ 2 camera Intel RealSense (Camera trước và Camera sau) và xuất bản lên các ROS 2 topic:
+
+| Topic | Kiểu | Nội dung |
+|---|---|---|
+| `/image_front` | `sensor_msgs/Image` (bgr8) | Ảnh màu camera trước |
+| `/depth_front` | `sensor_msgs/Image` (16UC1, **milimet**) | Depth camera trước, **đã căn theo ảnh màu** (pixel `(u, v)` của depth trùng pixel `(u, v)` của ảnh màu), cùng `stamp` với `/image_front`. Chỉ khi `front_enable_depth: true` |
+| `/image_front/camera_info` | `sensor_msgs/CameraInfo` | Thông số nội của ảnh màu (`fx, fy, cx, cy`, méo), cùng `stamp` với `/image_front` |
+| `/image_rear` | `sensor_msgs/Image` (bgr8) | Ảnh màu camera sau (không có depth) |
+
+Depth và `CameraInfo` dùng cho `trajectory_node` của gói `human_detection` để đổi vị trí người từ pixel ra mét.
 
 Thông số stream được tối ưu hóa cho giao diện Web HMI (tỉ lệ khung hình **16:9** `640x360 @ 30 FPS` phù hợp với các trang `MappingPage` và `NavigationPage`).
 
@@ -64,7 +71,8 @@ ros2 run camera intel_camera_node --ros-args \
   -p rear_camera_serial:="146322072685" \
   -p image_width:=640 \
   -p image_height:=360 \
-  -p fps:=30
+  -p fps:=30 \
+  -p front_enable_depth:=true
 ```
 
 ---
@@ -78,6 +86,8 @@ Sau khi node khởi chạy thành công:
    ros2 topic list
    # Kết quả sẽ có:
    # /image_front
+   # /image_front/camera_info
+   # /depth_front          (nếu front_enable_depth: true và camera mở được depth)
    # /image_rear
    ```
 
@@ -88,8 +98,33 @@ Sau khi node khởi chạy thành công:
    # Kết quả: ~30.0 Hz
    ```
 
-3. **Xem hình ảnh trực quan trên Ubuntu:**
+3. **Kiểm tra depth và CameraInfo (camera trước):**
+   ```bash
+   ros2 topic hz /depth_front                       # ~30 Hz, gần bằng /image_front
+   ros2 topic echo /image_front/camera_info --once  # k[0]=fx, k[2]=cx, k[4]=fy, k[5]=cy phải khác 0
+   ros2 topic echo /depth_front --once --no-arr     # encoding: 16UC1, cùng width/height với ảnh màu
+   ```
+   Nếu không thấy `/depth_front`, xem log khi khởi động: node in cảnh báo `khong mo duoc depth, chi publish anh mau`.
+
+4. **Xem hình ảnh trực quan trên Ubuntu:**
    ```bash
    ros2 run rqt_image_view rqt_image_view
    # Chọn topic /image_front hoặc /image_rear trên giao diện rqt
    ```
+
+---
+
+## 5. Depth và CameraInfo
+
+| Tham số | Mặc định | Ý nghĩa |
+|---|---|---|
+| `front_enable_depth` | `true` | Bật luồng depth của camera trước |
+| `front_depth_topic` | `/depth_front` | Tên topic depth |
+| `front_camera_info_topic` | `/image_front/camera_info` | Tên topic CameraInfo |
+
+- **Căn theo ảnh màu:** node dùng `rs2::align` đưa depth về hệ của ảnh màu, nên `camera_info` của ảnh màu dùng chung cho cả hai. Việc căn tốn CPU ở 30 fps.
+- **Đơn vị:** `16UC1` là milimet (chuẩn ROS). Giá trị 0 nghĩa là không đo được (kính, vật đen, quá gần hoặc quá xa).
+- **Cùng stamp:** ảnh màu, depth và CameraInfo của cùng một frame mang cùng `header.stamp`, để `trajectory_node` ghép đúng.
+- **`use_sensor_time`:** mặc định `false`, stamp lấy từ đồng hồ ROS (`this->now()`). `/odom` phải dùng cùng đồng hồ, nếu không `trajectory_node` sẽ không ghép được pose robot theo thời điểm ảnh.
+- **Không mở được depth:** nếu camera không hỗ trợ cấu hình depth `image_width x image_height @ fps`, node tự chạy chỉ ảnh màu và in cảnh báo. Độ phân giải `640x360` cho depth **chưa được kiểm tra** trên camera của dự án; nếu bị từ chối, đổi sang độ phân giải mà cả hai luồng cùng hỗ trợ (ví dụ `848x480`) và đo lại `cx, cy` bằng `camera_info`.
+- **Camera sau:** chưa có depth.

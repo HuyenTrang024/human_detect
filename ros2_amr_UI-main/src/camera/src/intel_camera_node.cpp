@@ -19,6 +19,9 @@ IntelCameraNode::IntelCameraNode(const rclcpp::NodeOptions & options)
     this->declare_parameter<std::string>("front_camera_serial", "140122075302");
     this->declare_parameter<std::string>("front_frame_id", "camera_front_link");
     this->declare_parameter<std::string>("front_color_topic", "/image_front");
+    this->declare_parameter<bool>("front_enable_depth", true);   // depth căn theo ảnh màu cho trajectory_node
+    this->declare_parameter<std::string>("front_depth_topic", "/depth_front");
+    this->declare_parameter<std::string>("front_camera_info_topic", "/image_front/camera_info");
 
     this->declare_parameter<std::string>("rear_camera_serial", "146322072685");
     this->declare_parameter<std::string>("rear_frame_id", "camera_rear_link");
@@ -34,6 +37,9 @@ IntelCameraNode::IntelCameraNode(const rclcpp::NodeOptions & options)
     this->get_parameter("front_camera_serial", front_camera_serial_);
     this->get_parameter("front_frame_id", front_frame_id_);
     this->get_parameter("front_color_topic", front_color_topic_);
+    this->get_parameter("front_enable_depth", front_enable_depth_);
+    this->get_parameter("front_depth_topic", front_depth_topic_);
+    this->get_parameter("front_camera_info_topic", front_camera_info_topic_);
 
     this->get_parameter("rear_camera_serial", rear_camera_serial_);
     this->get_parameter("rear_frame_id", rear_frame_id_);
@@ -55,6 +61,10 @@ IntelCameraNode::IntelCameraNode(const rclcpp::NodeOptions & options)
     // 4. Initialize publishers cho 2 topic ảnh màu
     front_color_pub_ = this->create_publisher<sensor_msgs::msg::Image>(front_color_topic_, qos);
     rear_color_pub_ = this->create_publisher<sensor_msgs::msg::Image>(rear_color_topic_, qos);
+    if (front_enable_depth_) {
+        front_depth_pub_ = this->create_publisher<sensor_msgs::msg::Image>(front_depth_topic_, qos);
+    }
+    front_info_pub_ = this->create_publisher<sensor_msgs::msg::CameraInfo>(front_camera_info_topic_, qos);
 
     // 5. Initialize camera hardware
     initializeCameras();
@@ -70,9 +80,13 @@ IntelCameraNode::IntelCameraNode(const rclcpp::NodeOptions & options)
         "IntelCameraNode successfully initialized.\n"
         "  - Front Color Topic: %s (Frame ID: %s)\n"
         "  - Rear Color Topic:  %s (Frame ID: %s)\n"
+        "  - Front Depth Topic: %s (aligned to color, 16UC1 mm)\n"
+        "  - Front CameraInfo:  %s\n"
         "  - Resolution: %dx%d (16:9) @ %d FPS (Sensor Time: %s)",
         front_color_topic_.c_str(), front_frame_id_.c_str(),
         rear_color_topic_.c_str(), rear_frame_id_.c_str(),
+        front_enable_depth_ ? front_depth_topic_.c_str() : "(tat)",
+        front_camera_info_topic_.c_str(),
         image_width_, image_height_, fps_,
         use_sensor_time_ ? "true" : "false");
 }
@@ -169,9 +183,13 @@ void IntelCameraNode::initializeCameras() {
     // 3. Initialize Front Camera
     if (!resolved_front_serial.empty() && (!front_cam_ || !front_cam_->is_running())) {
         front_cam_ = std::make_unique<CameraHandling>(ctx_);
-        if (front_cam_->start(image_width_, image_height_, fps_, resolved_front_serial)) {
-            RCLCPP_INFO(this->get_logger(), "Front Camera (Serial: %s) started successfully at %dx%d @ %d FPS.",
-                        resolved_front_serial.c_str(), image_width_, image_height_, fps_);
+        if (front_cam_->start(image_width_, image_height_, fps_, resolved_front_serial, front_enable_depth_)) {
+            RCLCPP_INFO(this->get_logger(), "Front Camera (Serial: %s) started successfully at %dx%d @ %d FPS (depth: %s).",
+                        resolved_front_serial.c_str(), image_width_, image_height_, fps_,
+                        front_cam_->has_depth() ? "on" : "off");
+            if (front_enable_depth_ && !front_cam_->has_depth()) {
+                RCLCPP_WARN(this->get_logger(), "Front Camera: khong mo duoc depth, chi publish anh mau.");
+            }
         } else {
             RCLCPP_ERROR(this->get_logger(), "Failed to start Front Camera (Serial: %s).", resolved_front_serial.c_str());
         }
@@ -204,7 +222,9 @@ void IntelCameraNode::pollAndPublish() {
     if (front_cam_ && front_cam_->is_running()) {
         CameraFrame frame;
         if (front_cam_->get_latest_frame(frame)) {
-            publishColorFrame(front_color_pub_, frame, front_frame_id_);
+            const rclcpp::Time stamp = frameStamp(frame);
+            publishColorFrame(front_color_pub_, frame, front_frame_id_, stamp);
+            publishDepthAndInfo(frame, stamp);
         }
     }
 
@@ -212,15 +232,23 @@ void IntelCameraNode::pollAndPublish() {
     if (rear_cam_ && rear_cam_->is_running()) {
         CameraFrame frame;
         if (rear_cam_->get_latest_frame(frame)) {
-            publishColorFrame(rear_color_pub_, frame, rear_frame_id_);
+            publishColorFrame(rear_color_pub_, frame, rear_frame_id_, frameStamp(frame));
         }
     }
+}
+
+rclcpp::Time IntelCameraNode::frameStamp(const CameraFrame& frame) {
+    if (use_sensor_time_ && frame.timestamp > 0.0) {
+        return rclcpp::Time(static_cast<uint64_t>(frame.timestamp * 1e9));
+    }
+    return this->now();
 }
 
 void IntelCameraNode::publishColorFrame(
     const rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr& pub,
     const CameraFrame& frame,
-    const std::string& frame_id) {
+    const std::string& frame_id,
+    const rclcpp::Time& stamp) {
 
     if (!pub || frame.image.empty()) {
         return;
@@ -228,13 +256,7 @@ void IntelCameraNode::publishColorFrame(
 
     sensor_msgs::msg::Image msg;
     msg.header.frame_id = frame_id;
-
-    if (use_sensor_time_ && frame.timestamp > 0.0) {
-        uint64_t ns = static_cast<uint64_t>(frame.timestamp * 1e9);
-        msg.header.stamp = rclcpp::Time(ns);
-    } else {
-        msg.header.stamp = this->now();
-    }
+    msg.header.stamp = stamp;
 
     msg.height = static_cast<uint32_t>(frame.image.rows);
     msg.width = static_cast<uint32_t>(frame.image.cols);
@@ -247,6 +269,42 @@ void IntelCameraNode::publishColorFrame(
     std::memcpy(msg.data.data(), frame.image.data, size);
 
     pub->publish(msg);
+}
+
+void IntelCameraNode::publishDepthAndInfo(const CameraFrame& frame, const rclcpp::Time& stamp) {
+    if (front_depth_pub_ && !frame.depth.empty()) {
+        sensor_msgs::msg::Image msg;
+        msg.header.frame_id = front_frame_id_;
+        msg.header.stamp = stamp;
+        msg.height = static_cast<uint32_t>(frame.depth.rows);
+        msg.width = static_cast<uint32_t>(frame.depth.cols);
+        msg.encoding = sensor_msgs::image_encodings::TYPE_16UC1;
+        msg.is_bigendian = false;
+        msg.step = static_cast<sensor_msgs::msg::Image::_step_type>(frame.depth.step);
+        size_t size = frame.depth.step * frame.depth.rows;
+        msg.data.resize(size);
+        std::memcpy(msg.data.data(), frame.depth.data, size);
+        front_depth_pub_->publish(msg);
+    }
+
+    cv::Mat K, D;
+    if (front_info_pub_ && front_cam_ && front_cam_->get_intrinsics(K, D)) {
+        sensor_msgs::msg::CameraInfo info;
+        info.header.frame_id = front_frame_id_;
+        info.header.stamp = stamp;
+        info.width = static_cast<uint32_t>(frame.image.cols);
+        info.height = static_cast<uint32_t>(frame.image.rows);
+        info.distortion_model = "plumb_bob";
+        info.d.assign(D.begin<double>(), D.end<double>());
+        for (int i = 0; i < 9; ++i) {
+            info.k[i] = K.at<double>(i / 3, i % 3);
+        }
+        info.r = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
+        info.p = {info.k[0], 0.0, info.k[2], 0.0,
+                  0.0, info.k[4], info.k[5], 0.0,
+                  0.0, 0.0, 1.0, 0.0};
+        front_info_pub_->publish(info);
+    }
 }
 
 } // namespace sensors

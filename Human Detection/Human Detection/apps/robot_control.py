@@ -27,6 +27,7 @@ import cv2
 from gesture import config
 from .camera_source import open_source
 from gesture.gesture_recognizer import GestureRecognizer
+from gesture.position_check import MESSAGES as POSITION_MESSAGES
 
 
 # ---------------------------------------------------------------------------
@@ -179,6 +180,8 @@ def main() -> None:
                 break
             now = time.time()
             res = rec.update(frame, now)
+            if res.position_announce and res.position:
+                print(f"[VỊ TRÍ] {POSITION_MESSAGES[res.position]}", flush=True)
             cmd = flt.step(res.label, res.prob, now)
             motion = GESTURE_TO_MOTION.get(cmd, STOP)
             robot.send(motion, cmd)

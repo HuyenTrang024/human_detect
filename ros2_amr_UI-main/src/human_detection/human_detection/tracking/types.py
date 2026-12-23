@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 
 @dataclass(frozen=True)
 class TrackedPerson:
-    """Một người do ByteTrack theo dõi ở một frame. bbox tính bằng pixel."""
+    """Một người do McByte++ theo dõi ở một frame. bbox tính bằng pixel."""
     track_id: int
     bbox: Tuple[float, float, float, float]   # x1, y1, x2, y2
     conf: float
@@ -39,7 +39,7 @@ class Observation:
     y: float
     std: float                 # độ lệch chuẩn của phép đo, cùng đơn vị với x, y
     feet_visible: bool = True
-    method: str = "image"      # "image" | "foot" | "height" (xem camera_model.py)
+    method: str = "image"      # "image" (pixel) | "depth" (xem depth_locator.py)
 
 
 @dataclass(frozen=True)
@@ -63,6 +63,7 @@ class PersonTrajectory:
     feet_visible: bool = True
     method: str = "image"
     future: List[PredictedPoint] = field(default_factory=list)
+    mode_probs: Optional[Dict[str, float]] = None    # chỉ IMM: xác suất từng mô hình chuyển động (CV / CA / CT)
 
     @property
     def speed(self) -> float:
@@ -72,7 +73,7 @@ class PersonTrajectory:
         """Dạng dict thuần để đưa vào JSON."""
         import math
         r = lambda v: round(float(v), ndigits)  # noqa: E731
-        return {
+        d = {
             "id": self.track_id,
             "hits": self.hits,
             "coasting": self.coasting,
@@ -84,3 +85,6 @@ class PersonTrajectory:
             "method": self.method,
             "future": [{"t": r(p.t), "x": r(p.x), "y": r(p.y), "sigma": r(p.sigma)} for p in self.future],
         }
+        if self.mode_probs is not None:
+            d["modes"] = {k: r(v) for k, v in self.mode_probs.items()}
+        return d

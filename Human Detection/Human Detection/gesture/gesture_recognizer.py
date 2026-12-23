@@ -20,6 +20,7 @@ import torch
 
 from . import config
 from .ddnet_model import load_checkpoint
+from .position_check import PositionChecker
 from .person_crop import FullFrameDetector, PersonCropper, YoloPersonDetector
 from .skeleton_adapter import SkeletonAdapter
 
@@ -31,6 +32,10 @@ class GestureResult:
     probs: Optional[np.ndarray]   # (C,) xác suất đã làm mượt
     person: bool                  # có người trong khung hình không
     reason: str = ""
+    position: Optional[str] = None     # OK | TOO_CLOSE | TOO_FAR | OFF_CENTER | None (không có người), đã ổn định
+    position_announce: bool = False    # True = nên báo người dùng ngay frame này
+    position_info: str = ""            # số đo thô của frame (debug)
+    track_id: Optional[int] = None     # ID ByteTrack của người đang khoá (None nếu không bật)
 
 
 class GestureRecognizer:
@@ -50,10 +55,13 @@ class GestureRecognizer:
 
         detector = FullFrameDetector() if yolo_weights is None else \
             YoloPersonDetector(yolo_weights, device=None if device == "cpu" else "0")
-        self.cropper = PersonCropper(detector)
+        self.cropper = PersonCropper(detector, use_tracking=config.USE_BYTETRACK)
         from .pose_estimate import PoseEstimator
         self.pose = PoseEstimator(model_complexity=0 if "lite" in str(self.meta.get("pose_model", "lite")) else 1)
         self.adapter = SkeletonAdapter()
+        self.position = PositionChecker()
+        self._pos_box: Optional[np.ndarray] = None       # bbox người + khớp của frame vừa xử lý
+        self._pos_kps = None
 
         self._buf: Deque[Tuple[float, np.ndarray]] = deque()   # (t, joints) chỉ frame ok
         self._frames: Deque[Tuple[float, bool]] = deque()      # (t, ok) mọi frame, để tính ok_ratio
@@ -62,6 +70,7 @@ class GestureRecognizer:
     def reset(self) -> None:
         self.cropper.reset()
         self.adapter.reset()
+        self.position.reset()
         self._buf.clear()
         self._frames.clear()
         self._probs = None
@@ -69,6 +78,7 @@ class GestureRecognizer:
     # ------------------------------------------------------------------
     def _process_frame(self, frame_bgr: np.ndarray) -> Tuple[bool, Optional[np.ndarray]]:
         crop = self.cropper.process(frame_bgr)
+        self._pos_box, self._pos_kps = (None if crop is None else crop.person_box), None
         if crop is None or crop.crop.size == 0:
             self.adapter.reset()          # mất người -> quên vị trí/thước đo cũ (giống lúc trích dữ liệu)
             return False, None
@@ -76,6 +86,7 @@ class GestureRecognizer:
         if kps is None:
             return True, None
         full = [(x + crop.offset[0], y + crop.offset[1], v) for x, y, v in kps]
+        self._pos_kps = full
         res = self.adapter.convert(full)
         return True, (None if res is None else np.asarray(res.joints, np.float32))
 
@@ -103,6 +114,10 @@ class GestureRecognizer:
     @torch.no_grad()
     def update(self, frame_bgr: np.ndarray, t: float) -> GestureResult:
         person, joints = self._process_frame(frame_bgr)
+        raw_pos = self.position.evaluate(self._pos_box, frame_bgr.shape[:2], self._pos_kps)
+        pos, announce = self.position.update(raw_pos, t)
+        pos_kw = dict(position=pos, position_announce=announce, position_info=self.position.last_info,
+                      track_id=self.cropper.target_id)
         self._frames.append((t, joints is not None))
         if joints is not None:
             self._buf.append((t, joints))
@@ -110,10 +125,10 @@ class GestureRecognizer:
         window, reason = self._make_window(t)
         if window is None:
             self._probs = None
-            return GestureResult(None, 0.0, None, person, reason)
+            return GestureResult(None, 0.0, None, person, reason, **pos_kw)
 
         x = torch.from_numpy(window).unsqueeze(0).to(self.device)
         p = torch.softmax(self.model(x), dim=1)[0].cpu().numpy()
         self._probs = p if self._probs is None else self.ema * p + (1 - self.ema) * self._probs
         k = int(self._probs.argmax())
-        return GestureResult(self.class_names[k], float(self._probs[k]), self._probs.copy(), person)
+        return GestureResult(self.class_names[k], float(self._probs[k]), self._probs.copy(), person, **pos_kw)

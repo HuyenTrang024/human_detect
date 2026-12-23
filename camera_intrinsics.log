@@ -1,0 +1,135 @@
+========================================================================
+Camera intrinsics captured from live ROS topics
+Captured at: 2026-12-01T09:28:08.457240+07:00
+Focal lengths and principal point units: pixels
+
+[FRONT CAMERA]
+Serial: 140122075302
+Topic: /camera_info
+Resolution: 640x360
+fx: 454.13995361328125
+fy: 453.8622131347656
+cx: 328.9217834472656
+cy: 186.5237274169922
+Full sensor_msgs/msg/CameraInfo:
+header:
+  stamp:
+    sec: 1796092088
+    nanosec: 455733611
+  frame_id: camera_front_link
+height: 360
+width: 640
+distortion_model: plumb_bob
+d:
+- 0.0
+- 0.0
+- 0.0
+- 0.0
+- 0.0
+k:
+- 454.13995361328125
+- 0.0
+- 328.9217834472656
+- 0.0
+- 453.8622131347656
+- 186.5237274169922
+- 0.0
+- 0.0
+- 1.0
+r:
+- 1.0
+- 0.0
+- 0.0
+- 0.0
+- 1.0
+- 0.0
+- 0.0
+- 0.0
+- 1.0
+p:
+- 454.13995361328125
+- 0.0
+- 328.9217834472656
+- 0.0
+- 0.0
+- 453.8622131347656
+- 186.5237274169922
+- 0.0
+- 0.0
+- 0.0
+- 1.0
+- 0.0
+binning_x: 0
+binning_y: 0
+roi:
+  x_offset: 0
+  y_offset: 0
+  height: 0
+  width: 0
+  do_rectify: false
+
+[REAR CAMERA]
+Serial: 146322072685
+Topic: /camera_rear/camera_info
+Resolution: 640x360
+fx: 453.7851257324219
+fy: 453.6475524902344
+cx: 321.25506591796875
+cy: 179.57740783691406
+Full sensor_msgs/msg/CameraInfo:
+header:
+  stamp:
+    sec: 1796092088
+    nanosec: 456100357
+  frame_id: camera_rear_link
+height: 360
+width: 640
+distortion_model: plumb_bob
+d:
+- 0.0
+- 0.0
+- 0.0
+- 0.0
+- 0.0
+k:
+- 453.7851257324219
+- 0.0
+- 321.25506591796875
+- 0.0
+- 453.6475524902344
+- 179.57740783691406
+- 0.0
+- 0.0
+- 1.0
+r:
+- 1.0
+- 0.0
+- 0.0
+- 0.0
+- 1.0
+- 0.0
+- 0.0
+- 0.0
+- 1.0
+p:
+- 453.7851257324219
+- 0.0
+- 321.25506591796875
+- 0.0
+- 0.0
+- 453.6475524902344
+- 179.57740783691406
+- 0.0
+- 0.0
+- 0.0
+- 1.0
+- 0.0
+binning_x: 0
+binning_y: 0
+roi:
+  x_offset: 0
+  y_offset: 0
+  height: 0
+  width: 0
+  do_rectify: false
+

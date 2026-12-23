@@ -1,0 +1,41 @@
+============================================================================
+BAO CAO TEST DU DOAN QUY DAO (don vi: m) - IMM-EKF CV/CA/CT | do: xy | CV a=0.3 CA j=0.1 CT a=0.3 w=0.2 | o lai 0.99/0.033s
+============================================================================
+Frame: 1640, toc do ca vong: 24.0 FPS
+Doc duoc depth: 3613/3633 luot nguoi (99.4%)  (thap = depth thung, nguoi qua xa/gan, anh nguoc sang)
+So diem du doan tai t+h voi vi tri DO DUOC tai t+h. 'dung yen' = gia su nguoi khong di chuyen.
+Do phu 95% tot khoang 90-97%; thap hon nhieu = sigma bi danh gia thap (tang accel_std).
+[TAT CA]
+   h(s)    mau  sai so TB  trung vi      p90  dung yen TB  do phu 95%
+    0.5   3228      0.197     0.087    0.433        0.164       88.2%
+    1.0   2984      0.328     0.148    0.798        0.238       91.2%
+    1.5   2738      0.485     0.220    1.207        0.302       93.2%
+    2.0   2508      0.640     0.299    1.526        0.348       95.9%
+[KHI DANG DI (> 0.3 m/s)]
+   h(s)    mau  sai so TB  trung vi      p90  dung yen TB  do phu 95%
+    0.5    958      0.415     0.255    0.912        0.321       72.1%
+    1.0    887      0.725     0.483    1.682        0.469       79.4%
+    1.5    803      1.110     0.784    2.541        0.576       82.7%
+    2.0    741      1.525     1.169    3.205        0.670       86.5%
+Ket luan: du doan dung khi luc nguoi dang di 'sai so TB' nho hon ro 'dung yen TB'.
+============================================================================
+BAO CAO TEST DU DOAN QUY DAO (don vi: m) - Kalman CV accel_std=0.3
+============================================================================
+Frame: 1640, toc do ca vong: 23.3 FPS
+Doc duoc depth: 3613/3633 luot nguoi (99.4%)  (thap = depth thung, nguoi qua xa/gan, anh nguoc sang)
+So diem du doan tai t+h voi vi tri DO DUOC tai t+h. 'dung yen' = gia su nguoi khong di chuyen.
+Do phu 95% tot khoang 90-97%; thap hon nhieu = sigma bi danh gia thap (tang accel_std).
+[TAT CA]
+   h(s)    mau  sai so TB  trung vi      p90  dung yen TB  do phu 95%
+    0.5   3228      0.194     0.086    0.430        0.163       86.7%
+    1.0   2984      0.325     0.146    0.786        0.237       87.9%
+    1.5   2738      0.482     0.223    1.192        0.301       88.6%
+    2.0   2508      0.638     0.292    1.487        0.347       90.4%
+[KHI DANG DI (> 0.3 m/s)]
+   h(s)    mau  sai so TB  trung vi      p90  dung yen TB  do phu 95%
+    0.5    957      0.409     0.249    0.907        0.322       66.6%
+    1.0    886      0.710     0.471    1.674        0.466       69.4%
+    1.5    796      1.095     0.770    2.526        0.571       69.8%
+    2.0    732      1.505     1.141    3.149        0.654       69.1%
+Ket luan: du doan dung khi luc nguoi dang di 'sai so TB' nho hon ro 'dung yen TB'.
+Thoi gian du doan TB moi frame: IMM-EKF CV/CA/CT | do: xy | CV a=0.3 CA j=0.1 CT a=0.3 w=0.2 | o lai 0.99/0.033s: 6.96 ms, Kalman CV accel_std=0.3: 0.74 ms

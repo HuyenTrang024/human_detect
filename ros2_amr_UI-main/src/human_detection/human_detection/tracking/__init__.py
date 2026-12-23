@@ -1,1 +1,1 @@
-"""Tracking người (ByteTrack) và dự đoán quỹ đạo. Python thuần, không import ROS."""
+"""Tracking người (McByte++) và dự đoán quỹ đạo (IMM). Python thuần, không import ROS."""

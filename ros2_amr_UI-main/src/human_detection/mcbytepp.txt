@@ -1,0 +1,34 @@
+Tracker: /home/trangto/Trang/human_detect/ros2_amr_UI-main/src/human_detection/config/mcbytepp_person.yaml
+  McByte++ | mask: EdgeTAM | ReID: osnet osnet_ain_x1_0_msmt17.pth (sim >= 0.8, cho 20 frame, ca track mat dau: True) | CMC: orb | track_thresh 0.6 | track_buffer 30
+======================================================================
+BAO CAO TEST TRACKING (McByte++)
+======================================================================
+Frame: 1104, toc do ca vong (doc anh + YOLO + ve): 7.2 FPS
+Frame co nguoi: 1051 (95.2%), so nguoi TB moi frame: 1.45
+So ID da dung: 3   so nguoi thuc te: 2, ID thua: 1
+    ID   frame  bat dau(s)  song(s)  mat lau nhat(s)  conf TB
+     1      64         0.0      9.1             0.97     0.78
+     2     966        12.3    139.7             3.10     0.79
+     5     571        28.9    116.6            11.14     0.71
+Nghi doi ID (ID moi gan cho ID vua mat < 1.0s, < 120px): 0
+Nghi doi ID / phut co nguoi: 0.00  (tot: gan 0)
+Tracking tot: moi nguoi giu 1 ID suot lan test, 'mat lau nhat' nho, khong co ID thua.
+QUAY LAI DUNG ID (vang >= 1.0s roi hien lai voi cung ID): 8
+  t=37.1s: ID 5 quay lai sau 2.3s
+  t=53.2s: ID 5 quay lai sau 11.1s
+  t=80.1s: ID 5 quay lai sau 3.9s
+  t=83.0s: ID 5 quay lai sau 2.5s
+  t=90.0s: ID 5 quay lai sau 4.2s
+  t=114.9s: ID 2 quay lai sau 1.0s
+  t=125.2s: ID 5 quay lai sau 9.2s
+  t=151.8s: ID 2 quay lai sau 3.1s
+ID MOI TRONG LUC CO NGUOI VANG MAT: 2  (neu do la nguoi cu quay lai thi ReID da BO SOT; neu la nguoi moi that thi dung)
+  t=12.3s: cap ID 2 khi dang vang: ID 1 vang 3.2s
+  t=28.9s: cap ID 5 khi dang vang: ID 1 vang 19.8s
+ReID cua McByte++: 5 lan nhan lai nguoi cu, 2 lan chot la nguoi moi
+  frame 301: track tam -6 -> ID 5 (do giong 0.85)
+  frame 439: track tam -7 -> ID 5 (do giong 0.89)
+  frame 646: track tam -9 -> ID 5 (do giong 0.83)
+  frame 689: track tam -10 -> ID 5 (do giong 0.81)
+  frame 924: track tam -14 -> ID 5 (do giong 0.86)
+Thoi gian TB moi frame: yolo 11.1 ms, mask 98.4 ms, reid+track 7.5 ms

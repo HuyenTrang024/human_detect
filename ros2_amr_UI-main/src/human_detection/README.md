@@ -2,7 +2,7 @@
 
 Node **`gesture_node`** nhận diện cử chỉ trên ảnh camera trước `/image_front` của gói `camera`.
 Lớp đích (5): MoveForward, Halt, MoveInReverse, Left, Right. Không có lớp `None` và `FollowMe`; "không có lệnh" được suy ra khi xác suất < `conf_threshold`.
-Model `ddnet_gesture.pt` phải là bản 5 lớp (`checkpoints/v2_5cls/best.pt`); tên lớp lấy từ chính file model.
+Model `ddnet_gesture.pt` hiện là bản 7 lớp `checkpoints/v4_7cls/best.pt` (thêm Start, End; trùng mã md5). Bản 5 lớp cũ: `models/ddnet_gesture_v3_5cls.pt.bak`. Tên lớp lấy từ chính file model.
 
 ```
 /image_front ─► YOLO tìm người ─► MediaPipe Pose ─► 15 khớp ─► cửa sổ 32 frame @ 10 FPS ─► DD-Net ─► CommandFilter ─► /gesture
@@ -22,20 +22,51 @@ Công cụ **`video_publisher`** phát video hoặc webcam lên `/image_front`, 
 | `/gesture/name` | `std_msgs/String` | Tên của lệnh trên (để đọc, debug) |
 | `/gesture/raw` | `std_msgs/String` (JSON) | Dự đoán thô: `label`, `prob`, `person`, `skeleton`, `reason`, `probs` (5 lớp) |
 | `/gesture/person` | `vision_msgs/Detection2DArray` | Khung người đang theo dõi (0 hoặc 1 người), đơn vị pixel; `score` là độ tin cậy YOLO (0 = đang dùng lại khung cũ) |
+| `/gesture/position` | `std_msgs/String` | Vị trí đứng của người đang nhận diện: `OK` / `TOO_CLOSE` / `TOO_FAR` / `OFF_CENTER` / `NONE` (không có người). Đã làm ổn định, không nhấp nháy theo frame. Ngưỡng `POS_*` trong `gesture/config.py` **chưa đo** |
 | `/gesture/debug_image` | `sensor_msgs/Image` | Ảnh có khung người và dòng `<cử chỉ> <xx>%` (độ tin cậy) |
-| `/people/tracks` | `vision_msgs/Detection2DArray` | MỌI người trong khung, `id` = track_id (ByteTrack). Luôn publish, kể cả rỗng |
+| `/people/tracks` | `vision_msgs/Detection2DArray` | MỌI người trong khung, `id` = track_id (McByte++). Luôn publish, kể cả rỗng |
 | `/people/target_id` | `std_msgs/Int32` | track_id của người chủ đã khoá, `-1` = chưa khoá |
 | `/people/target_state` | `std_msgs/String` | `IDLE` / `SEARCHING` / `LOCKED` / `LOST` |
-| `/people/trajectories` | `std_msgs/String` (JSON) | Từ `trajectory_node`: vị trí, vận tốc, quỹ đạo dự đoán của từng người, `is_commander` |
-| `/people/markers` | `visualization_msgs/MarkerArray` | Quỹ đạo cho rviz (chỉ khi `use_ground: true`) |
+| `/people/trajectories` | `std_msgs/String` (JSON) | Từ `trajectory_node`: vị trí, vận tốc, quỹ đạo dự đoán (mét, hệ `odom`) của từng người, `rel` = vị trí so với robot, `is_commander`; kèm `status` |
+| `/people/markers` | `visualization_msgs/MarkerArray` | Quỹ đạo cho rviz (frame `odom`) |
+| `/people/collision_risk` | `std_msgs/String` (JSON) | Từ `trajectory_node`: nguy cơ va chạm robot-người `SAFE` / `WARN` / `DANGER` (chung và từng người); `UNKNOWN` + `status` khi thiếu dữ liệu (không phải an toàn) |
 | `/cmd_vel` | `geometry_msgs/Twist` | **Chỉ khi** `enable_cmd_vel: true` (mặc định TẮT) |
 
 Lệnh chỉ đổi khi cùng một cử chỉ đạt xác suất ≥ `conf_threshold` (0.7) trong `confirm_count` (3) lần liên tiếp; riêng `Halt` dùng ngưỡng `halt_conf_threshold` (0.6) và được nhận ngay.
 Mất người quá `lost_sec`, hoặc không thấy cử chỉ quá `hold_sec`, thì lệnh về `None`.
 **Người chủ (mặc định TẮT, `enable_target_lock: false`: ai cũng điều khiển được):** chưa khoá ai thì cử chỉ chỉ chạy cho một ứng viên (ban đầu là người gần nhất, nhiều người thì cứ `candidate_dwell_sec` đổi người) và
 chỉ `Halt` được đi qua. Ứng viên làm `lock_gesture` (mặc định `Right`, FollowMe đã bỏ) thì bị khoá; từ đó chỉ cử chỉ của người đó có hiệu lực. Người chủ mất khỏi khung
-thì về `None`, và chỉ được nối lại nếu có track mới xuất hiện đúng chỗ cũ (ByteTrack đổi ID). Tắt bằng `enable_target_lock: false`.
+thì về `None`, và chỉ được nối lại nếu có track mới xuất hiện đúng chỗ cũ (chỉ khi McByte++ tắt ReID). Tắt bằng `enable_target_lock: false`.
 Chạy cả quỹ đạo: `ros2 launch human_detection people_tracking.launch.py`.
+
+**Đầu vào của `trajectory_node`** (toạ độ luôn là mét):
+
+| Topic | Kiểu | Dùng để làm gì |
+|---|---|---|
+| `/people/tracks` | `vision_msgs/Detection2DArray` | Khung và `track_id` của mọi người (từ `gesture_node`); `stamp` = thời điểm chụp ảnh |
+| `/depth_front` | `sensor_msgs/Image` (16UC1, mm) | Khoảng cách tới người; đã căn theo ảnh màu, cùng `stamp` (từ node camera) |
+| `/image_front/camera_info` hoặc `/camera_info` | `sensor_msgs/CameraInfo` | `fx, fy, cx, cy` để đổi pixel sang mét |
+| `/odom` | `nav_msgs/Odometry` | Pose và vận tốc robot, để đổi vị trí người sang hệ cố định `odom`. Không có thì đặt `odom_topic: ""` (coi robot đứng yên) |
+| `/people/target_id` | `std_msgs/Int32` | Đánh dấu `is_commander` |
+
+Mỗi người: điểm giữa thân trong khung, depth lấy trung vị quanh điểm đó, chiếu ngược pinhole ra hệ robot (x trước, y trái) theo vị trí lắp camera `cam_*`,
+đổi sang hệ `odom` bằng pose robot nội suy đúng thời điểm ảnh, rồi mỗi `track_id` có một bộ lọc IMM (CV/CA/CT + EKF, `tracking/imm_predictor.py`). Xem mục 5.
+
+**`status` (trong `/people/trajectories` và `/people/collision_risk`):** `OK`, hoặc lý do node không đánh giá được. Khi khác `OK`, `people` rỗng và nguy cơ là `UNKNOWN`.
+
+| `status` | Nghĩa | Kiểm tra |
+|---|---|---|
+| `OK` | Bình thường. `detected` = số người được báo, `located` = số người đọc được depth | `located < detected` thường xuyên: depth bị thủng |
+| `NO_CAMERA_INFO` | Chưa nhận `/image_front/camera_info` | `ros2 topic echo /image_front/camera_info --once` |
+| `NO_ODOM` | Không lấy được pose robot tại thời điểm ảnh (chưa nhận, trễ quá `odom_max_extrap_sec`, hoặc lệch đồng hồ) | `ros2 topic hz /odom`; odom và camera phải cùng đồng hồ |
+| `NO_DEPTH` | Không có ảnh depth lệch < `depth_sync_tol_sec` so với `/people/tracks` | `ros2 topic hz /depth_front`; `front_enable_depth` của camera |
+| `DEPTH_ERROR` | Ảnh depth có encoding không hỗ trợ (chỉ nhận `16UC1`, `32FC1`) | `ros2 topic echo /depth_front --once --no-arr` |
+| `NO_TRACKS` | Quá `watchdog_sec` không nhận `/people/tracks` (`gesture_node` chết hoặc treo) | `ros2 topic hz /people/tracks`; log của `gesture_node` |
+
+**Nguy cơ va chạm (`/people/collision_risk`):** robot được coi là hình tròn (`robot_radius`) đang chạy thẳng về trước với vận tốc `robot_vx`
+(lấy từ `twist.linear.x` của `/odom`); người đi theo quỹ đạo dự đoán, trừ bớt `risk_sigma_k × sigma` (độ bất định) khỏi khoảng cách.
+Gần hơn `robot_radius + person_radius` = `DANGER`; thêm `risk_warn_margin` nữa = `WARN`. Mọi con số đều là khởi điểm **chưa đo**: phải đo robot thật,
+đo vị trí lắp camera (`cam_*` trong `trajectory_params.yaml`), rồi chỉnh bằng dữ liệu (xem mục 6). Hiện **chưa có node nào dùng topic này để dừng robot**: nó chỉ báo cho bên nhận (Navigation, web). `UNKNOWN` nghĩa là không đủ dữ liệu để đánh giá (xem `status`), **không phải an toàn**.
 
 Bảng cử chỉ → vận tốc nằm ở `human_detection/gesture/command_filter.py`. Toàn bộ tham số nằm trong `config/gesture_params.yaml`.
 
@@ -86,6 +117,13 @@ ros2 topic echo /gesture
 ros2 topic echo /gesture/raw
 ros2 topic hz /gesture/raw                # cần khoảng ≥ 10 Hz
 ros2 run rqt_image_view rqt_image_view    # chọn /gesture/debug_image
+
+# Quỹ đạo (people_tracking.launch.py)
+ros2 topic hz /depth_front                # cần ~30 Hz
+ros2 topic hz /odom
+ros2 topic echo /image_front/camera_info --once
+ros2 topic echo /people/trajectories --once   # status phải là OK
+ros2 topic echo /people/collision_risk --once # level không được là UNKNOWN khi mọi thứ đã nối
 ```
 
 ## Ghi chú
@@ -97,3 +135,119 @@ ros2 run rqt_image_view rqt_image_view    # chọn /gesture/debug_image
 
 
 ip: 1
+
+## 5. Cấu hình quỹ đạo (depth + odom)
+
+Tất cả nằm trong `config/trajectory_params.yaml`. Các giá trị dưới đây là **khởi điểm, chưa đo**; hai nhóm đầu bắt buộc phải đo trên robot thật.
+
+| Nhóm | Tham số | Ý nghĩa |
+|---|---|---|
+| **Lắp camera** | `cam_x`, `cam_y`, `cam_z` | Vị trí camera so với tâm robot (`base_link`): trước, trái, cao (m). Đã đo: camera trước 0,29735 / 0 / 0,1445; camera sau −0,29735 / 0 / 0,1445 |
+| | `cam_yaw_deg`, `cam_pitch_deg` | Camera quay trái / cúi xuống (độ). Tạm để 0 (không nghiêng). Sai yaw 2° thì người ở 4 m lệch ngang ~0,14 m |
+| **Nguồn dữ liệu** | `odom_topic` | Mặc định `/odom`. `""` = không dùng odom (robot chạy thì vận tốc người sẽ sai) |
+| | `depth_topic`, `camera_info_topic` | Tên topic từ node camera. `camera_info_topic` ghi được nhiều tên cách nhau bằng dấu cách, mặc định `/image_front/camera_info` (node camera của repo) và `/camera_info` (theo `camera_intrinsics.log`); dùng topic đầu tiên có dữ liệu. `depth_topic` cần kiểm tra lại |
+| | `camera_frame_id` | Chỉ nhận `camera_info` có `frame_id` này (`camera_front_link`), để không nhầm sang camera sau. `""` = không kiểm tra |
+| **Thông số nội front camera** | `intr_fx`, `intr_fy`, `intr_cx`, `intr_cy`, `intr_width`, `intr_height` | Đã điền từ `camera_intrinsics.log` (D435i serial 140122075302, 640×360). Dùng khi chưa nhận `camera_info`; nhận được thì `camera_info` được ưu tiên. `intr_fx: 0` = bắt buộc chờ `camera_info` |
+| | `depth_sync_tol_sec`, `odom_max_extrap_sec` | Độ lệch thời gian tối đa khi ghép depth / odom với ảnh |
+| **Đọc depth** | `body_ratio` | Điểm lấy depth cách đỉnh khung bao nhiêu phần chiều cao (0,4 = giữa thân) |
+| | `depth_radius_ratio`, `depth_radius_min_px`, `depth_radius_px` | Bán kính ô lấy mẫu = tỉ lệ × bề rộng khung, kẹp trong khoảng [min, max] |
+| | `depth_cluster_gap_m`, `depth_cluster_min_frac` | Khi ô có cả người và nền, lấy bề mặt gần nhất chiếm đủ tỉ lệ điểm |
+| | `depth_min_m`, `depth_max_m`, `depth_std_base`, `depth_std_k` | Tầm tin cậy và độ nhiễu `std = base + k·Z²` |
+| **Lọc** | `accel_std`, `gate_chi2`, `max_rejects` | Độ "bất ngờ" của người; cổng loại phép đo sai (`0` = tắt) |
+| **An toàn** | `watchdog_sec` | Quá lâu không có `/people/tracks` thì báo `NO_TRACKS` |
+
+Kiểm tra vị trí sau khi đo `cam_*`: cho người đứng ở 1, 2, 3 m thẳng phía trước và lệch trái/phải, rồi so với `rel.x`, `rel.y` trong `/people/trajectories`.
+Sai lệch cố định thường do `cam_x` hoặc `cam_pitch_deg`; lệch tăng dần theo khoảng cách thường do `cam_yaw_deg` hoặc depth chưa căn đúng.
+
+## 6a. Test tracking và dự đoán quỹ đạo với camera D435i cắm trực tiếp vào máy (không cần ROS)
+
+Bản test dùng **camera D435i cắm vào máy tính** (không phải front camera của robot): fx, fy, cx, cy đọc từ chính camera
+đang cắm. `intr_*` trong yaml là của camera robot, ở đây chỉ in ra để tham khảo. Toạ độ tính từ
+camera (x phía trước, y sang trái, m); **không** dùng vị trí lắp so với robot (`cam_x`, `cam_y`, `cam_z`), nhóm này chỉ dành
+cho `trajectory_node` chạy trên robot. Hai script dùng chung `tools/d435i_common.py`: mở camera giống node camera
+(màu BGR8 640×360 @ 30 FPS, depth căn theo ảnh màu, đổi ra mét, bỏ 30 khung đầu), báo nếu không phải D435i hoặc không cắm USB 3.
+Chạy từ `src/human_detection`, trong môi trường có ultralytics + pyrealsense2 (ví dụ conda `human_detect`).
+
+**Tracking McByte++** (`tools/live_mcbytepp_test.py`): xem mục 6b.
+
+**Dự đoán quỹ đạo** (`tools/live_trajectory_test.py`): cùng chuỗi với `trajectory_node` (YOLO + McByte++ → depth giữa thân → mét → IMM),
+từ `config/trajectory_params.yaml` chỉ lấy tham số đọc depth và dự đoán (`accel_std`, `horizon_sec`...).
+
+```bash
+python -m human_detection.tools.live_trajectory_test                         # toạ độ tính từ camera (so thước dây)
+python -m human_detection.tools.live_trajectory_test --cam-pitch 10          # nếu camera đặt cúi xuống 10 độ
+python -m human_detection.tools.live_trajectory_test --log-csv di_thang.csv --report quy_dao.txt
+```
+
+- Bên phải màn hình là bản đồ nhìn từ trên xuống: vị trí đã đo, quỹ đạo dự đoán 2 s, vòng bất định 1σ, và dấu **X** = vị trí
+  mà 1 s trước mô hình đã dự đoán cho lúc này (X sát chấm = dự đoán đúng). Phím `c`: đo vị trí người trong 2 s để so thước dây.
+- Báo cáo: sai số dự đoán ở 0,5 / 1 / 1,5 / 2 s so với mốc "đứng yên", độ phủ 95%, tính riêng lúc người đang đi.
+- Kịch bản: đứng yên ở 1,5/2/3 m (bấm `c`), đi thẳng lại gần/ra xa, đi ngang, dừng đột ngột, rẽ, hai người đi ngược chiều.
+  Sau đó chọn `accel_std` bằng `eval_trajectory --data *.csv --sweep 0.3 0.5 0.7 1`.
+
+## 6b. McByte++ (mask EdgeTAM + ReID nhận lại người ra khỏi khung) — tracker duy nhất của gói
+
+`tracking/mcbytepp/` chuyển từ [McByte++](https://github.com/tstanczyk95/McBytePlusPlus) (Apache-2.0): ByteTrack + mask
+lan truyền theo thời gian (EdgeTAM) để tách người đứng chồng nhau + bù chuyển động camera + ReID nhận lại ID cũ khi người
+ra khỏi khung rồi quay lại. McByte++ gốc nạp cả video trước khi chạy mask; bản này chạy mask **từng frame** (camera trực
+tiếp). Tham số ở `config/mcbytepp_person.yaml`; ReID (OSNet) ở `tracking/mcbytepp/reid.py`. Mask **cần GPU CUDA**; robot không GPU thì đặt
+`use_mask: false` (còn ByteTrack + ReID, chạy CPU).
+
+Cài (một lần, trong conda env `human_detect` có torch CUDA; EdgeTAM đã chép ở `third_party/EdgeTAM` của repo):
+
+```bash
+conda activate human_detect
+cd <repo>/third_party/EdgeTAM && SAM2_BUILD_CUDA=0 pip install --no-deps --no-build-isolation -e .
+pip install "hydra-core>=1.3.2" "iopath>=0.1.10" timm
+# trọng số (56 MB) -> models/edgetam.pt
+curl -L -o <goi>/models/edgetam.pt https://github.com/facebookresearch/EdgeTAM/raw/main/checkpoints/edgetam.pt
+```
+
+Test với camera thật (không cần ROS), từ `src/human_detection`:
+
+```bash
+python -m human_detection.tools.live_mcbytepp_test --expected-people 2 --save-raw raw_mc.mp4 --report mcbytepp.txt
+python -m human_detection.tools.live_mcbytepp_test --source 0            # webcam
+python -m human_detection.tools.live_mcbytepp_test --no-mask             # như chạy trên robot không GPU
+```
+
+Báo cáo có: số lần **quay lại đúng ID**, số lần **cấp ID mới trong lúc có người vắng mặt** (người cũ quay lại mà bị ID
+mới = ReID bỏ sót), các lần ReID nhận lại (độ giống), thời gian từng bước. Khác bản gốc (xem đầu `tracking/mcbytepp/tracker.py`):
+`reid_include_lost` (nhận lại cả khi vắng < 1 s), `reid_border_sides: none` (camera robot thấp: người gần luôn chạm mép
+ảnh, bản gốc không lấy được đặc trưng nào), ReID dùng OSNet-AIN của gói thay cho model "sports". Kết quả `cross.mp4`
+(laptop RTX 3050 Ti 4 GB): 2 người = 2 ID, người quay lại nhận lại ID 1 (độ giống 0,97); khoảng 7–8 FPS, mask EdgeTAM
+~115 ms/frame. Test logic không cần GPU: `python -m pytest test/test_mcbytepp_id.py`.
+
+## 6. Đo và kiểm tra phần quỹ đạo, nguy cơ va chạm
+
+```bash
+# Test logic thuần (không cần ROS): từ src/human_detection
+python -m pytest test -q
+
+# Ghi quan sát thật để đo sai số: đặt log_csv_path trong config/trajectory_params.yaml, chạy một lúc, rồi
+python -m human_detection.tools.eval_trajectory --data quan_sat.csv
+python -m human_detection.tools.eval_trajectory --data quan_sat.csv --sweep 0.3 0.5 0.7 1.0   # thử nhiều accel_std
+```
+
+`eval_trajectory` in sai số trung bình, p90 và **độ phủ 95%** (tỉ lệ vị trí thật nằm trong 2,448σ quanh điểm dự đoán) theo từng mốc thời gian.
+Độ phủ thấp hơn nhiều so với 95% nghĩa là `sigma` đang bị đánh giá thấp, và nguy cơ va chạm đang tin vào sigma đó. CSV do `trajectory_node` ghi (`log_csv_path`) là toạ độ mét trong hệ `odom`. Tài liệu kiến trúc đầy đủ, ưu nhược điểm và việc còn thiếu: [docs/KIEN_TRUC.md](docs/KIEN_TRUC.md); giải thích thuật toán và lý thuyết từng khối: [docs/KIEN_TRUC_CHI_TIET.md](docs/KIEN_TRUC_CHI_TIET.md).
+
+## 7. Quy trình test dự đoán quỹ đạo trên robot thật
+
+Cần ROS, camera depth và odom. Từ `src/human_detection`, dùng `/usr/bin/python3` (bản có pytest).
+
+1. **Đo trước:** `cam_x`, `cam_y`, `cam_z`, `cam_yaw_deg`, `cam_pitch_deg`, `robot_radius` trong `config/trajectory_params.yaml`. Sai các giá trị này thì mọi số đo sau đều lệch.
+2. **Ghi dữ liệu:** đặt `log_csv_path` (mỗi kịch bản một file; mỗi lần chạy node ghi đè file cũ), chạy `ros2 launch camera camera.launch.py` rồi `ros2 launch human_detection people_tracking.launch.py`. Kiểm tra `status` là `OK`, `located` gần bằng `detected` (mục 4).
+3. **Kịch bản nên ghi:** robot đứng yên với người đi thẳng, người rẽ, người đứng yên rồi bước đi; robot chạy hoặc quay với người đứng yên (kiểm tra bù odom: `speed` của người phải gần 0); hai người đi cắt nhau. Mỗi file 30–60 giây, dừng node bằng Ctrl+C để file được đóng.
+4. **Đánh giá:** `python -m human_detection.tools.eval_trajectory --data di_thang.csv re.csv --sweep 0.3 0.5 0.7 1.0`. Độ phủ 95% ≈ 95% là tốt; thấp hơn nhiều thì tăng `accel_std` hoặc `risk_sigma_k`.
+5. **Kiểm tra an toàn:** rút camera hoặc dừng `gesture_node` thì trong khoảng 1 s `collision_risk` phải là `UNKNOWN` kèm `status`, không được im lặng hoặc báo `SAFE`.
+
+Công cụ so dự đoán với vị trí **đo được**, không phải vị trí thật; nếu `cam_*` sai thì vẫn có thể cho độ phủ đẹp. Nên đánh dấu vị trí thật trên sàn và đối chiếu bằng mắt với `/people/trajectories`.
+
+## 8. Thay đổi gần đây
+
+- **Chỉ giữ McByte++ và IMM (23/12/2026):** đã xoá ByteTrack / BoT-SORT / Deep OC-SORT, `IdKeeper`, Kalman CV (`kalman_cv.py`, `trajectory_predictor.py`) cùng config, test và tool đi kèm. ReID chuyển từ `tracking/deep_ocsort/` sang `tracking/mcbytepp/`. Bỏ tham số `predictor` (luôn là IMM); `eval_trajectory` bỏ `--predictor`, `--image` và lấy mặc định của `IMMParams`.
+- **Bỏ bản `motion/` ở thư mục `Human Detection/Human Detection/`:** bản dự đoán quỹ đạo độc lập (chưa từng commit) đã bị xoá cùng `apps/predict_motion.py`, `apps/record_trajectory.py`, `training/eval_trajectory.py` và khối cấu hình `MOTION_*`, `KF_*`, `RISK_*`, `ROBOT_RADIUS`, `PERSON_RADIUS`, `CAM_HFOV_DEG` trong `gesture/config.py`. Phần dự đoán quỹ đạo chỉ còn ở `tracking/` của gói này (bản đầy đủ hơn: bù odom, cổng Mahalanobis, góc lắp camera).
+- **Báo cáo thuật toán:** [`BAO_CAO_THUAT_TOAN_TRACKING.docx`](../../../BAO_CAO_THUAT_TOAN_TRACKING.docx) ở thư mục gốc, gồm công thức, lý do chọn và hình minh họa cho từng khối (định vị depth, odom, Kalman, cổng Mahalanobis, nguy cơ va chạm, chọn người chủ). Các hình là mô phỏng chạy qua chính code của gói, không phải số đo thật.
+- **Chưa làm:** gộp cử chỉ, tracking và quỹ đạo vào một file (hiện là hai node, chạy cùng nhau bằng `people_tracking.launch.py`); chưa đo các hằng số khởi điểm (`depth_std_*`, `accel_std`, `risk_sigma_k`, `cam_*`, `robot_radius`) trên robot thật.
+

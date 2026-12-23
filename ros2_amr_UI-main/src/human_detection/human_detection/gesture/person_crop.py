@@ -45,7 +45,7 @@ class YoloPersonDetector:
     """
     YOLO (ultralytics). Trả các bbox người, sắp xếp giảm dần theo diện tích.
 
-    tracker_cfg: đường dẫn yaml ByteTrack. Có thì detect() chạy YOLO + ByteTrack (một lần), vẫn trả
+    tracker_cfg: đường dẫn yaml McByte++. Có thì detect() chạy YOLO + McByte++ (một lần), vẫn trả
     các Box như cũ (chỉ người conf >= conf), đồng thời ghi MỌI người kèm track_id vào last_tracks.
     Không có thì chạy YOLO thuần như trước và last_tracks luôn rỗng.
     """
@@ -53,7 +53,7 @@ class YoloPersonDetector:
     def __init__(self, weights: str = config.YOLO_WEIGHTS, device: Optional[str] = None,
                  conf: float = config.YOLO_CONF, imgsz: int = config.YOLO_IMGSZ,
                  person_class_id: int = 0, tracker_cfg: Optional[str] = None,
-                 track_conf: float = config.TRACK_CONF):
+                 track_conf: float = config.TRACK_CONF, tracker_overrides: Optional[dict] = None):
         self.device = device
         self.conf = conf
         self.imgsz = imgsz
@@ -62,9 +62,10 @@ class YoloPersonDetector:
         self.tracker = None
         self.model = None
         if tracker_cfg:
-            from ..tracking.person_tracker import PersonTracker
-            self.tracker = PersonTracker(weights, tracker_cfg, device=device, conf=track_conf,
-                                         imgsz=imgsz, person_class_id=person_class_id)
+            from ..tracking.person_tracker import make_person_tracker
+            self.tracker = make_person_tracker(weights, tracker_cfg, device=device, conf=track_conf,
+                                               imgsz=imgsz, person_class_id=person_class_id,
+                                               overrides=tracker_overrides)
         else:
             from ultralytics import YOLO
             self.model = YOLO(str(weights))

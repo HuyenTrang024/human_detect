@@ -54,20 +54,43 @@ Thêm cử chỉ mới thì thêm vào cuối model và cuối bảng, rồi bá
 | `/people/tracks` | `vision_msgs/Detection2DArray` | Mọi người trong khung, `id` = track_id |
 | `/people/target_id` | `std_msgs/Int32` | track_id người chủ, `-1` = chưa khoá |
 | `/people/target_state` | `std_msgs/String` | `IDLE` / `SEARCHING` / `LOCKED` / `LOST` |
-| `/people/trajectories` | `std_msgs/String` (JSON) | Từ `trajectory_node`: vị trí, vận tốc, quỹ đạo dự đoán |
+| `/people/trajectories` | `std_msgs/String` (JSON) | Từ `trajectory_node`: vị trí, vận tốc, quỹ đạo dự đoán (mét, hệ lấy từ `header.frame_id` của `/odom`, mẫu thật là `map`), kèm `rel` = vị trí so với robot |
+| `/people/collision_risk` | `std_msgs/String` (JSON) | Từ `trajectory_node`: nguy cơ va chạm, xem mục 3.1 |
+| `/gesture/position` | `std_msgs/String` | `OK` / `TOO_CLOSE` / `TOO_FAR` / `OFF_CENTER` / `NONE`: người đang đứng đúng chỗ để nhận cử chỉ chưa (để web nhắc người dùng) |
+| `/perception/status` | `std_msgs/String` (JSON, 1 Hz) | Để debug: `mode` (`NORMAL`/`IDLE_SLOW`), `state`, `commander_id`, `candidate_id`, `active_ids` (ai đang giơ tay), `people`, `fps`, `cmc`, `robot_moving`, `mask`, `ms` (thời gian từng bước) |
 | `/cmd_vel` | `geometry_msgs/Twist` | Chỉ khi `enable_cmd_vel: true` (mặc định tắt) |
 
 `/people/*` (ngoài `/people/trajectories`) chỉ có khi `enable_tracking: true`.
 `/people/target_id` và `/people/target_state` chỉ có khi `enable_target_lock: true`.
+
+### 3.1 `/people/collision_risk` (JSON)
+
+```json
+{ "stamp": 1730800000.12, "level": "WARN", "robot_vx": 0.2, "commander_id": 3,
+  "people": [ {"id": 5, "level": "WARN", "min_dist": 1.04, "t_min": 1.5, "is_commander": false},
+              {"id": 3, "level": "SAFE", "min_dist": 2.90, "t_min": 0.0, "is_commander": true} ] }
+```
+
+- `level`: mức tệ nhất trong số mọi người; `SAFE` khi không có ai. Luôn publish mỗi frame có tracks (kể cả rỗng).
+- **`UNKNOWN` (kèm `status`) nghĩa là node KHÔNG đánh giá được, không phải an toàn.** Xảy ra khi thiếu `camera_info` (`NO_CAMERA_INFO`), odom (`NO_ODOM`), ảnh depth khớp stamp (`NO_DEPTH`), depth sai định dạng (`DEPTH_ERROR`), hoặc `/people/tracks` ngừng đến quá `watchdog_sec` (`NO_TRACKS`). Bên nhận phải coi `UNKNOWN` là "mù" và xử lý thận trọng; `people` khi đó rỗng.
+- `status` cũng có trong `/people/trajectories` (`OK` hoặc các giá trị trên). Khi `OK`, `detected` là số người McByte++ báo và `located` là số người đọc được depth; `located < detected` nghĩa là depth bị thủng ở một số người.
+- `people`: sắp theo `min_dist` tăng dần (nguy hiểm nhất đứng đầu). `min_dist` (mét) là khoảng cách hiệu dụng nhỏ nhất trong thời gian dự đoán
+  đã trừ bớt độ bất định, có thể âm; `t_min` (giây) là lúc đạt giá trị đó.
+- Tính bằng mét từ camera depth + odom. Vị trí lắp camera (`cam_*`) và các ngưỡng (`robot_radius`...) là khởi điểm **chưa đo**.
+- Đây là cảnh báo, không phải lệnh dừng. Chưa node nào trong gói tự dừng robot theo nó.
 
 ## 4. Hành vi cần biết khi hiển thị
 
 - **Bộ lọc:** lệnh chỉ đổi khi cùng một cử chỉ có xác suất ≥ `conf_threshold` (0.7) trong `confirm_count` (3) lần liên tiếp. `Halt` dùng ngưỡng riêng `halt_conf_threshold` (0.6) và được nhận ngay.
 - **Về `None` (5):** khi mất người quá `lost_sec` (1.0 s) hoặc không thấy cử chỉ quá `hold_sec` (3.0 s).
 - **Độ trễ ban đầu:** cần khoảng 3,2 giây hình ảnh (cửa sổ 32 frame @ 10 FPS) mới có kết quả đầu tiên.
-- **Khoá người chủ:** mặc định `enable_target_lock: false`, ai cũng điều khiển được.
-  Khi bật, chưa khoá thì chỉ `Halt` đi qua, các cử chỉ khác thành `5`. Người làm `lock_gesture` (mặc định `Right`) sẽ được khoá.
-  Web nên hiển thị `/people/target_state` kèm `/gesture` để người dùng hiểu vì sao robot chưa phản hồi.
+- **Khoá người chủ (mặc định BẬT từ 17/12/2026):**
+  - Chưa khoá (`SEARCHING`): chỉ `Halt` đi qua, các cử chỉ khác thành `5`. Node quét thưa xem ai đang giơ tay và nhận cử chỉ của người đó.
+  - Người làm `Start` được khoá: `/people/target_id` = track_id của người đó, `/gesture` gửi `6` (Start).
+  - Khoá rồi (`LOCKED`): chỉ cử chỉ của người chủ được gửi lên `/gesture`, người khác bị bỏ qua.
+  - Người chủ làm `End`: `/gesture` gửi `7` một lần, rồi nhả khoá (về `SEARCHING`).
+  - Người chủ ra khỏi khung: `LOST`, không nhận lệnh của ai. McByte++ nhận lại đúng người đó (cùng ID) trong `lost_grace_sec` (10 s) thì về `LOCKED`, hết giờ thì nhả khoá.
+  - Web nên hiển thị `/people/target_state` kèm `/gesture` để người dùng hiểu vì sao robot chưa phản hồi.
 
 ## 5. Kiểm tra nhanh
 

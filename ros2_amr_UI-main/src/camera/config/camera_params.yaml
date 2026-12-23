@@ -4,6 +4,10 @@ intel_camera_node:
     front_camera_serial: "140122075302"
     front_frame_id: "camera_front_link"
     front_color_topic: "/image_front"
+    # Depth da can (align) theo anh mau, 16UC1 milimet, CUNG stamp voi /image_front -> trajectory_node dinh vi nguoi
+    front_enable_depth: true
+    front_depth_topic: "/depth_front"
+    front_camera_info_topic: "/image_front/camera_info"
 
     rear_camera_serial: "146322072685"
     rear_frame_id: "camera_rear_link"

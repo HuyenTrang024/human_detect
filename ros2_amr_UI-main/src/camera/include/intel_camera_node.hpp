@@ -2,6 +2,7 @@
 #define INTEL_CAMERA_NODE_HPP
 
 #include <rclcpp/rclcpp.hpp>
+#include <sensor_msgs/msg/camera_info.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/image_encodings.hpp>
 #include <librealsense2/rs.hpp>
@@ -45,7 +46,16 @@ private:
     void publishColorFrame(
         const rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr& pub,
         const CameraFrame& frame,
-        const std::string& frame_id);
+        const std::string& frame_id,
+        const rclcpp::Time& stamp);
+
+    /**
+     * @brief Publish ảnh depth (16UC1, mm, đã căn theo ảnh màu) và CameraInfo của ảnh màu,
+     *        CÙNG stamp với ảnh màu để node sau ghép đúng frame.
+     */
+    void publishDepthAndInfo(const CameraFrame& frame, const rclcpp::Time& stamp);
+
+    rclcpp::Time frameStamp(const CameraFrame& frame);
 
     // Context của driver RealSense quản lý các kết nối USB vật lý
     rs2::context ctx_;
@@ -57,6 +67,13 @@ private:
     // Publishers cho ảnh màu
     rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr front_color_pub_;
     rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr rear_color_pub_;
+
+    // Depth + CameraInfo cho camera trước (dùng để định vị người theo mét)
+    rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr front_depth_pub_;
+    rclcpp::Publisher<sensor_msgs::msg::CameraInfo>::SharedPtr front_info_pub_;
+    bool front_enable_depth_{true};
+    std::string front_depth_topic_;
+    std::string front_camera_info_topic_;
 
     // Tọa độ TF frame ID
     std::string front_frame_id_;

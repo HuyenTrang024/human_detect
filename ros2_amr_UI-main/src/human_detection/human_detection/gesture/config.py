@@ -31,10 +31,10 @@ YOLO_WEIGHTS = str(WORKSPACE_DIR / "runs" / "detect" / "runs" / "detect"
                    / "robot_person_detect" / "weights" / "best.pt")
 YOLO_CONF = 0.4          # ngưỡng tin cậy của bbox người
 YOLO_IMGSZ = 640
-# Tracking (ByteTrack): YOLO chạy với ngưỡng thấp để ByteTrack có detection điểm thấp cho lượt ghép
+# Tracking (McByte++): YOLO chạy với ngưỡng thấp để tracker có detection điểm thấp cho lượt ghép
 # thứ hai; nhánh cử chỉ vẫn chỉ nhận người có conf >= YOLO_CONF.
 TRACK_CONF = 0.1
-TRACKER_CFG_DEFAULT = str(PROJECT_DIR.parents[1] / "config" / "bytetrack_person.yaml")  # khi chạy từ source
+TRACKER_CFG_DEFAULT = str(PROJECT_DIR.parents[1] / "config" / "mcbytepp_person.yaml")  # khi chạy từ source
 CROP_MARGIN = 0.25       # nới bbox thêm 25% mỗi chiều (tay duỗi ra ngoài bbox thân)
 BBOX_SMOOTHING = 0.5     # EMA cho bbox: 1.0 = không làm mượt, nhỏ hơn = mượt hơn
 MAX_MISSING_FRAMES = 5   # YOLO trượt tối đa bấy nhiêu frame liền thì vẫn dùng bbox cũ
@@ -101,3 +101,18 @@ ADAPTER_R_SHOULDER = JOINT_NAMES.index("r_shoulder")
 ADAPTER_L_SHOULDER = JOINT_NAMES.index("l_shoulder")
 ADAPTER_R_HIP = JOINT_NAMES.index("r_hip")
 ADAPTER_L_HIP = JOINT_NAMES.index("l_hip")
+
+# ---------------------------------------------------------------------------
+# Đánh giá vị trí đứng (position_check.py): gần quá / xa quá / lệch giữa
+# ---------------------------------------------------------------------------
+# CÁC NGƯỠNG LÀ GIÁ TRỊ BAN ĐẦU, CHƯA ĐO. Đứng ở vài mốc khoảng cách rồi xem /gesture/position
+# và `position_info` trong /gesture/raw để chỉnh lại. Tỉ lệ tính theo chiều cao ảnh (bbox người cao / ảnh cao).
+POS_MIN_HEIGHT_RATIO = 0.45   # bbox thấp hơn mức này -> xa quá
+POS_MAX_HEIGHT_RATIO = 0.95   # bbox cao hơn mức này -> gần quá
+POS_EDGE_MARGIN_PX = 4        # mép bbox cách biên ảnh ít hơn bấy nhiêu px = "chạm mép"
+# Mép nào chạm thì tính là gần quá. Mép dưới mặc định không tính: cử chỉ chỉ cần thân trên,
+# chân bị cắt là bình thường. Camera đặt thấp thì mép trên (cắt đầu) là dấu hiệu rõ nhất.
+POS_EDGES_TOO_CLOSE = ("top", "left", "right")
+POS_MAX_CENTER_OFFSET = 0.30  # tâm bbox lệch khỏi giữa ảnh quá 30% chiều rộng ảnh -> lệch giữa
+POS_HOLD_SEC = 0.7            # trạng thái mới phải giữ ổn định bấy nhiêu giây mới được báo
+POS_REPEAT_SEC = 3.0          # còn sai vị trí thì nhắc lại sau bấy nhiêu giây
