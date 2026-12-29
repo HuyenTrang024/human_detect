@@ -68,7 +68,7 @@ class TrajectoryNode(Node):
         p = self.declare_parameter
         p('tracks_topic', '/people/tracks')
         p('depth_topic', '/depth_front')
-        p('camera_info_topic', '/image_front/camera_info /camera_info')   # nhiều tên: cách nhau bằng dấu cách
+        p('camera_info_topic', '/image_front/camera_info /camera_front/camera_info /camera_info')   # nhiều tên: cách nhau bằng dấu cách
         p('camera_frame_id', 'camera_front_link')   # chỉ nhận camera_info của frame này; '' = không kiểm tra
         # Thông số nội của front camera (RealSense D435i, serial 140122075302, ảnh màu 640x360), lấy từ
         # camera_intrinsics.log. Dùng khi chưa nhận camera_info; intr_fx <= 0 = bắt buộc chờ camera_info.
@@ -330,7 +330,7 @@ class TrajectoryNode(Node):
                                                f'{ob.std:.4f}'])
 
         trajectories = self.predictor.update(stamp, observations)
-        self.publish_trajectories(stamp, pose, trajectories, n_det, len(observations))
+        self.publish_trajectories(stamp, pose, trajectories, n_det, observations)
         if self.enable_risk:
             self.publish_risk(stamp, pose, trajectories)
         if self.publish_markers:
@@ -352,13 +352,16 @@ class TrajectoryNode(Node):
             self.risk_pub.publish(String(data=json.dumps(risk, ensure_ascii=False)))
 
     # ------------------------------------------------------------------ publish
-    def publish_trajectories(self, stamp, pose: Pose2D, trajectories, detected: int = 0, located: int = 0):
+    def publish_trajectories(self, stamp, pose: Pose2D, trajectories, detected: int = 0, observations=()):
         people = []
+        meas = {o.track_id: o for o in observations}
         for t in trajectories:
             rx, ry = pose.world_to_base(t.x, t.y)
             d = dict(t.to_dict(), is_commander=(t.track_id == self._commander_id))
             d['rel'] = {'x': round(rx, 3), 'y': round(ry, 3), 'range': round(math.hypot(rx, ry), 3),
                         'bearing_deg': round(math.degrees(math.atan2(ry, rx)), 1)}
+            ob = meas.get(t.track_id)       # vị trí đo được (chưa lọc) ở frame này; None = không đo được
+            d['meas'] = None if ob is None else {'x': round(ob.x, 3), 'y': round(ob.y, 3), 'std': round(ob.std, 3)}
             people.append(d)
         payload = {
             'stamp': stamp,
@@ -366,7 +369,7 @@ class TrajectoryNode(Node):
             'frame': self.world_frame,
             'unit': 'm',
             'detected': detected,       # số người McByte++ báo trong frame
-            'located': located,         # số người đọc được depth (located < detected: depth bị thủng)
+            'located': len(observations),         # số người đọc được depth (located < detected: depth bị thủng)
             'robot': {'x': round(pose.x, 3), 'y': round(pose.y, 3),
                       'yaw_deg': round(math.degrees(pose.yaw), 1), 'vx': round(pose.vx, 3)},
             'commander_id': self._commander_id,

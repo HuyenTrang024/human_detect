@@ -47,7 +47,7 @@ Chạy cả quỹ đạo: `ros2 launch human_detection people_tracking.launch.py
 |---|---|---|
 | `/people/tracks` | `vision_msgs/Detection2DArray` | Khung và `track_id` của mọi người (từ `gesture_node`); `stamp` = thời điểm chụp ảnh |
 | `/depth_front` | `sensor_msgs/Image` (16UC1, mm) | Khoảng cách tới người; đã căn theo ảnh màu, cùng `stamp` (từ node camera) |
-| `/image_front/camera_info` hoặc `/camera_info` | `sensor_msgs/CameraInfo` | `fx, fy, cx, cy` để đổi pixel sang mét |
+| `/image_front/camera_info`, `/camera_front/camera_info` hoặc `/camera_info` | `sensor_msgs/CameraInfo` | `fx, fy, cx, cy` để đổi pixel sang mét |
 | `/odom` | `nav_msgs/Odometry` | Pose và vận tốc robot, để đổi vị trí người sang hệ cố định `odom`. Không có thì đặt `odom_topic: ""` (coi robot đứng yên) |
 | `/people/target_id` | `std_msgs/Int32` | Đánh dấu `is_commander` |
 
@@ -104,7 +104,8 @@ Mỗi terminal: `source /opt/ros/jazzy/setup.bash && source ~/gesture_venv/bin/a
 ```bash
 # Trên robot
 ros2 launch camera camera.launch.py
-ros2 launch human_detection gesture.launch.py
+ros2 launch human_detection people_tracking.launch.py   # cử chỉ + tracking + quỹ đạo (cần /odom)
+python -m human_detection.tools.test_cam_gui ~/test_cam  # giao diện TEST cả 3 phần cùng lúc (mục 7)
 
 # Test trên laptop bằng video (chỉ trong máy này, tránh lẫn camera robot trong LAN)
 export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
@@ -235,20 +236,46 @@ python -m human_detection.tools.eval_trajectory --data quan_sat.csv --sweep 0.3 
 `eval_trajectory` in sai số trung bình, p90 và **độ phủ 95%** (tỉ lệ vị trí thật nằm trong 2,448σ quanh điểm dự đoán) theo từng mốc thời gian.
 Độ phủ thấp hơn nhiều so với 95% nghĩa là `sigma` đang bị đánh giá thấp, và nguy cơ va chạm đang tin vào sigma đó. CSV do `trajectory_node` ghi (`log_csv_path`) là toạ độ mét trong hệ `odom`. Tài liệu kiến trúc đầy đủ, ưu nhược điểm và việc còn thiếu: [docs/KIEN_TRUC.md](docs/KIEN_TRUC.md); giải thích thuật toán và lý thuyết từng khối: [docs/KIEN_TRUC_CHI_TIET.md](docs/KIEN_TRUC_CHI_TIET.md).
 
-## 7. Quy trình test dự đoán quỹ đạo trên robot thật
+## 7. Test trên robot thật: tracking + cử chỉ + quỹ đạo cùng lúc
 
-Cần ROS, camera depth và odom. Từ `src/human_detection`, dùng `/usr/bin/python3` (bản có pytest).
+```bash
+ros2 launch camera camera.launch.py                                   # terminal 1: bản camera CÓ depth của repo này
+ros2 launch human_detection people_tracking.launch.py                 # terminal 2: thêm odom_topic:=... nếu cần
+python -m human_detection.tools.test_cam_gui ~/test_cam               # terminal 3: giao diện, cần màn hình (VNC)
+```
+
+Lệnh đầy đủ cho robot (ssh, VNC, source): README ở thư mục gốc, mục B.
+
+| Tham số của `people_tracking.launch.py` | Ý nghĩa |
+|---|---|
+| `odom_topic:=/ten_topic` | Topic `nav_msgs/Odometry` của robot, áp dụng cho cả hai node. `none` = không dùng odom (robot **phải** đứng yên) |
+| `cam_x`, `cam_y`, `cam_z`, `cam_yaw_deg`, `cam_pitch_deg` | Vị trí (m) và góc (độ) camera so với `base_link` |
+
+Không ghi thì lấy từ `config/trajectory_params.yaml`. Giá trị ghi ở lệnh chỉ có hiệu lực lần chạy đó; đo xong thì sửa vào yaml.
+
+**Giao diện `test_cam_gui`:** trái = camera, ID, khoảng cách, tốc độ; giữa = lệnh, xác suất, khoá người chủ; phải = bản đồ quanh robot
+(vệt nhạt = 3 s vừa qua, đường = 2 s dự đoán, vòng = 1σ, `X` = chỗ mà 1 s trước đã dự đoán cho lúc này), nguy cơ, pose robot.
+Chữ đỏ (`NO_ODOM`, `NO_DEPTH`...) = quỹ đạo đang mù; dòng `seen:` liệt kê các topic đúng kiểu đang có trên mạng.
+
+**SPACE** quay một lượt, lưu vào `lan_HHMMSS/`: ngoài `raw/name/tracks.jsonl` và `video.mp4` có thêm `traj.jsonl`, `test.csv` (cả 3 phần theo từng frame),
+`quan_sat.csv` (cho `eval_trajectory`), `bao_cao.txt`.
+
+**Bài kiểm tra nhanh odom và vị trí camera:** một người đứng yên, cho robot tiến rồi quay tại chỗ. Tốc độ người phải gần 0 và vệt phải chụm lại.
+Sai lúc tiến: xem dấu/đơn vị odom, đồng hồ. Sai lúc quay: xem `cam_x`, `cam_yaw_deg`, đồng hồ.
+
+Quy trình đo đầy đủ (từ `src/human_detection`):
 
 1. **Đo trước:** `cam_yaw_deg`, `cam_pitch_deg`, `robot_radius` (`cam_x/y/z` đã đo, kiểm tra lại nếu dời camera) trong `config/trajectory_params.yaml`. Sai các giá trị này thì mọi số đo sau đều lệch.
-2. **Ghi dữ liệu:** đặt `log_csv_path` (mỗi kịch bản một file; mỗi lần chạy node ghi đè file cũ), chạy `ros2 launch camera camera.launch.py` rồi `ros2 launch human_detection people_tracking.launch.py`. Kiểm tra `status` là `OK`, `located` gần bằng `detected` (mục 4).
-3. **Kịch bản nên ghi:** robot đứng yên với người đi thẳng, người rẽ, người đứng yên rồi bước đi; robot chạy hoặc quay với người đứng yên (kiểm tra bù odom: `speed` của người phải gần 0); hai người đi cắt nhau. Mỗi file 30–60 giây, dừng node bằng Ctrl+C để file được đóng.
-4. **Đánh giá:** `python -m human_detection.tools.eval_trajectory --data di_thang.csv re.csv --sweep 0.3 0.5 0.7 1.0`. Độ phủ 95% ≈ 95% là tốt; thấp hơn nhiều thì tăng `accel_std` hoặc `risk_sigma_k`.
+2. **Ghi dữ liệu:** trong `test_cam_gui`, mỗi kịch bản bấm SPACE một lượt (tự tạo thư mục riêng). Kiểm tra `status` là `OK`, `located` gần bằng `detected` (mục 4).
+3. **Kịch bản nên ghi:** robot đứng yên với người đi thẳng, người rẽ, người đứng yên rồi bước đi; robot chạy hoặc quay với người đứng yên (kiểm tra bù odom: `speed` của người phải gần 0); hai người đi cắt nhau. Mỗi lượt 30–60 giây.
+4. **Đánh giá:** `python -m human_detection.tools.eval_trajectory --data ~/test_cam/*/quan_sat.csv --tol 0.25 --max-gap 1.0 --sweep 0.3 0.5 0.7 1.0` (`--tol`, `--max-gap` nới ra vì robot chỉ chạy ~2,5 Hz). Độ phủ 95% ≈ 95% là tốt; thấp hơn nhiều thì tăng `accel_std` hoặc `risk_sigma_k`.
 5. **Kiểm tra an toàn:** rút camera hoặc dừng `gesture_node` thì trong khoảng 1 s `collision_risk` phải là `UNKNOWN` kèm `status`, không được im lặng hoặc báo `SAFE`.
 
 Công cụ so dự đoán với vị trí **đo được**, không phải vị trí thật; nếu `cam_*` sai thì vẫn có thể cho độ phủ đẹp. Nên đánh dấu vị trí thật trên sàn và đối chiếu bằng mắt với `/people/trajectories`.
 
 ## 8. Thay đổi gần đây
 
+- **Test tổng hợp trên robot (29/12/2026):** `test_cam_gui` có thêm quỹ đạo; `people_tracking.launch.py` nhận `odom_topic`, `cam_*` (mục 7). `trajectory_node` nhận thêm `/camera_front/camera_info`; `/people/trajectories` có thêm `meas` (vị trí đo được, chưa lọc). Mới chạy với ROS giả lập, chưa chạy trên robot.
 - **Bỏ phần điều khiển robot (23/12/2026):** xoá `/cmd_vel`, tham số `enable_cmd_vel`, `cmd_vel_topic`, bảng cử chỉ → vận tốc và `apps/robot_control.py` ở thư mục train. Gói chỉ còn xuất topic.
 - **Thư mục train cũng bỏ ByteTrack (23/12/2026):** `apps/demo_camera.py` dùng chung McByte++ và `mcbytepp_person.yaml` của gói này.
 - **`camera_info` (23/12/2026):** `trajectory_node` nhận cả `/image_front/camera_info` và `/camera_info`, chỉ nhận `frame_id` của camera trước.

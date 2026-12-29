@@ -5,8 +5,8 @@ trajectory_node:
     # --- Dinh vi bang camera depth (RealSense) ---
     depth_topic: "/depth_front"        # TODO: kiem tra ten topic depth tren robot. Depth PHAI DA CAN theo anh mau 640x360, cung stamp
     # camera_info cua camera TRUOC: node camera trong repo dung /image_front/camera_info, ban do ngay 01/12/2026 la
-    # /camera_info. Ghi ca hai (cach nhau bang dau cach), dung topic dau tien co du lieu. Uu tien hon intr_*
-    camera_info_topic: "/image_front/camera_info /camera_info"
+    # /camera_info, ban cua nhom tren robot (25/12) la /camera_front/camera_info. Ghi ca ba (cach nhau bang dau cach), dung topic dau tien co du lieu. Uu tien hon intr_*
+    camera_info_topic: "/image_front/camera_info /camera_front/camera_info /camera_info"
     camera_frame_id: "camera_front_link"   # chi nhan camera_info co frame_id nay (khong nham camera sau). "" = khong kiem tra
 
     # Thong so noi front camera (D435i serial 140122075302, anh mau 640x360), lay tu camera_intrinsics.log

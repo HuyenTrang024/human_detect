@@ -180,6 +180,7 @@ Chạy `ros2 launch human_detection people_tracking.launch.py`. Ba phần đầu
 |---|---|
 | `x, y, vx, vy, future` | Hệ cố định ghi ở `frame` (lấy từ `/odom`), mét và m/s. Dùng để lập đường đi |
 | `rel` | Vị trí so với robot: `x` phía trước, `y` bên trái, `range` khoảng cách, `bearing_deg` góc (+ = bên trái) |
+| `meas` | Vị trí đo được ở frame này, chưa lọc (cùng hệ với `x, y`); `null` = không đo được. Để đánh giá sai số, không dùng để lập đường đi |
 | `future[].sigma` | Độ không chắc chắn (mét), tăng theo thời gian. Nên coi người là vòng tròn rộng thêm theo `sigma` |
 | `is_commander` | Người đang ra lệnh, dùng khi cần bám theo |
 | `coasting` | `true` = frame này không thấy người, đang ngoại suy |

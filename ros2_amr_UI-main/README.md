@@ -54,6 +54,7 @@ cd <ros2_ws> && python3 -m colcon build --symlink-install && source install/setu
 ros2 launch camera camera.launch.py
 ros2 launch human_detection gesture.launch.py          # chỉ cử chỉ
 ros2 launch human_detection people_tracking.launch.py  # cử chỉ + quỹ đạo (cần depth và /odom)
+python -m human_detection.tools.test_cam_gui ~/test_cam  # giao diện test cả 3 phần: xem, ghi, báo cáo
 ```
 
 Chi tiết: [src/human_detection/README.md](src/human_detection/README.md).

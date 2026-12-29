@@ -674,6 +674,12 @@ human_detect/
     - Đã sửa trong mã Intel: `Option.java` dòng 101 thừa `;` (lỗi biên dịch); `abiFilters` chỉ còn `arm64-v8a`. App phải khai `ndkVersion` thì Gradle mới strip `librealsense2.so` (218 MB → 15 MB).
     - Lỗi môi trường: mạng LAN không có IPv6 nên curl/Gradle/`sdkmanager` treo; phải ép IPv4 (`curl -4`, `-Djava.net.preferIPv4Stack=true`). `sdkmanager` mới gọi `android-cli` (bỏ qua cờ Java) nên NDK r28 và CMake 3.22.1 phải tải zip tay vào `~/Android/Sdk/ndk/28.0.13004108` và `~/Android/Sdk/cmake/3.22.1`.
 
+60. **Đưa quỹ đạo vào `test_cam_gui.py`, test cả 3 phần cùng lúc (29/12).** Gộp `f839cc5` rồi sửa tiếp trên bản đó:
+    - Giao diện thêm cột bản đồ quanh robot (quỹ đạo, nguy cơ, pose từ odom), báo thiếu gì kèm topic đang có; mỗi lượt quay lưu thêm `traj.jsonl`, `test.csv`, `quan_sat.csv`, `bao_cao.txt`.
+      Phần tính ở `tools/robot_test_core.py`. Chạy bằng `python -m human_detection.tools.test_cam_gui <thư mục>`.
+    - `people_tracking.launch.py` nhận `odom_topic`, `cam_*`. `trajectory_node` nhận thêm `/camera_front/camera_info` (tên của nhóm, mục 51).
+    - Test 74/74 qua với ROS giả lập, có trường hợp 2,5 Hz. **Chưa chạy trên ROS / robot thật**; còn vướng `/odom` (mục 51) và tốc độ 2–3 Hz (mục 57).
+
 ## Trạng thái hiện tại
 
 - [x] ROS 2 Jazzy cài xong; thư viện Python nằm trong venv `~/gesture_venv`

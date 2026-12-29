@@ -77,7 +77,7 @@ def test_fallback_is_robot_front_camera(node):
     assert used(node) == pytest.approx(FRONT)
 
 
-@pytest.mark.parametrize("topic", ["/image_front/camera_info", "/camera_info"])
+@pytest.mark.parametrize("topic", ["/image_front/camera_info", "/camera_front/camera_info", "/camera_info"])
 def test_either_topic_name_works(node, topic):
     k = (455.0, 455.0, 329.0, 187.0)
     node.subs[topic](info(k, "camera_front_link"))
@@ -117,3 +117,20 @@ def test_robot_pipeline_outputs_imm_trajectory(node):
     assert out["status"] == "OK" and p["id"] == 7 and set(p["modes"]) == {"CV", "CA", "CT"}
     assert p["x"] == pytest.approx(3.0 + 0.29735, abs=0.05) and p["y"] == pytest.approx(0.5, abs=0.05)
     assert p["speed"] < 0.1 and len(p["future"]) == 8 and p["future"][-1]["t"] == pytest.approx(2.0)
+
+
+def test_real_odom_sample(node):
+    """Mẫu /odom thật của robot (odom/odom_mau_that.txt): frame map, quay ~88 độ, đang tiến 0,6066 m/s."""
+    t = 1792051624.838156877
+    st = NS(sec=1792051624, nanosec=838156877)
+    node.subs["/odom"](NS(header=NS(stamp=st, frame_id="map"), child_frame_id="base_link",
+                          pose=NS(pose=NS(position=NS(x=-2.7046, y=3.1421, z=0.0),
+                                          orientation=NS(x=0.0, y=0.0, z=0.6976, w=0.7165))),
+                          twist=NS(twist=NS(linear=NS(x=0.6066, y=-0.0153, z=0.0),
+                                            angular=NS(x=0.0, y=0.0, z=-0.0096)))))
+    node.subs["/people/tracks"](NS(header=NS(stamp=st), detections=[]))
+    out = json.loads(node.pubs["/people/trajectories"].publish.call_args[0][0].data)
+    assert out["status"] == "OK" and out["frame"] == "map"
+    assert out["robot"] == {"x": -2.705, "y": 3.142, "yaw_deg": pytest.approx(88.5, abs=0.1), "vx": 0.607}
+    # người cách tâm robot 2 m phía trước: robot nhìn dọc +y của map
+    assert node._odom.pose_at(t).base_to_world(2.0, 0.0) == pytest.approx((-2.651, 5.141), abs=0.01)

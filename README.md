@@ -112,7 +112,7 @@ ros2 launch human_detection gesture.launch.py           # chỉ gesture_node (v�
 **Terminal 3: giao diện test** (khung người, ID, xác suất, trạng thái khoá; SPACE ghi clip có đếm 3-2-1, q thoát; clip lưu vào `Human Detection/Dataset/test_cam/`)
 ```bash
 cd ~/kiet/human_detect && source ros2_amr_UI-main/install/setup.bash
-gesture_venv/bin/python "Human Detection/Dataset/Dataset_Used/_tools/test_cam_gui.py" "Human Detection/Dataset/test_cam"
+gesture_venv/bin/python -m human_detection.tools.test_cam_gui "Human Detection/Dataset/test_cam"
 ```
 
 **Kiểm tra nhanh** (terminal khác, cũng chạy hai dòng đầu và `source ros2_amr_UI-main/install/setup.bash`)
@@ -143,7 +143,8 @@ Bản cũ làm cử chỉ nào nhận cử chỉ đó, không cần Start. Xoá 
 
 ### B. Robot (`vistar@10.1.10.32`)
 
-Robot đã có camera của nhóm phát `/image_front` (15 fps, **không có depth**), nên không cần chạy camera.
+Robot đã có camera của nhóm phát `/image_front` (15 fps, **không có depth**): đủ cho cử chỉ + tracking, không cần chạy camera.
+**Muốn test cả quỹ đạo** thì phải dùng camera có depth (cuối mục này) và có odom.
 Trên robot **không** đặt `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` (phải thấy được camera và web của nhóm).
 Code ở `~/projects/human_detect`, venv ở `~/gesture_venv`; gói `human_detection` build ngay trong thư mục gói nên `install/` nằm ở `src/human_detection/install`.
 
@@ -154,6 +155,9 @@ source /opt/ros/jazzy/setup.bash
 source ~/gesture_venv/bin/activate
 cd ~/projects/human_detect/ros2_amr_UI-main/src/human_detection && source install/setup.bash
 ros2 launch human_detection people_tracking.launch.py   # hoặc gesture.launch.py (bỏ quỹ đạo)
+# odom tên khác /odom:                  thêm  odom_topic:=/ten_topic    (tìm: ros2 topic list -t | grep Odometry)
+# robot không có odom, robot ĐỨNG YÊN:  thêm  odom_topic:=none
+# đổi vị trí camera so với robot:       thêm  cam_x:=0.297 cam_yaw_deg:=0.0 cam_pitch_deg:=0.0
 ```
 
 **Terminal 2 (laptop): xem màn hình robot qua VNC** (x11vnc trên robot ở cổng 5900, màn hình `:1`)
@@ -168,7 +172,7 @@ remmina -c vnc://10.1.10.32:5900        # có thu nhỏ màn hình cho vừa lap
 source /opt/ros/jazzy/setup.bash
 source ~/projects/human_detect/ros2_amr_UI-main/src/human_detection/install/setup.bash
 cd ~/projects/human_detect
-~/gesture_venv/bin/python test_cam_gui.py ~/projects/human_detect/test_cam
+~/gesture_venv/bin/python -m human_detection.tools.test_cam_gui ~/projects/human_detect/test_cam   # bản cũ chép ở thư mục gốc không có quỹ đạo
 ```
 Giao diện phải mở trong terminal trên màn hình robot (qua VNC); mở từ cửa sổ SSH thường sẽ báo lỗi không có màn hình.
 
