@@ -87,6 +87,129 @@ ros2 launch human_detection people_tracking.launch.py     # thêm theo dõi ngư
 
 Cần camera publish `/image_front`; phần quỹ đạo cần thêm depth và `/odom` của robot. Chưa có camera thì dùng `video_publisher` để phát video.
 
+### A. Máy tính cá nhân (laptop, camera D435i cắm vào máy)
+
+Mỗi terminal mở mới đều chạy hai dòng này trước. Dòng `export` giữ ROS chỉ trong máy này, để không lẫn ảnh với camera robot trong cùng mạng LAN:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+```
+
+**Terminal 1: camera** (bản có depth: `/image_front`, `/depth_front`, 30 fps)
+```bash
+cd ~/kiet/human_detect/ros2_amr_UI-main && source install/setup.bash
+ros2 launch camera camera.launch.py
+```
+
+**Terminal 2: nhận diện**, chọn MỘT trong hai dòng launch
+```bash
+cd ~/kiet/human_detect/ros2_amr_UI-main && source install/setup.bash
+ros2 launch human_detection people_tracking.launch.py   # đủ: gesture + McByte++/ReID + khoá người chủ + quỹ đạo
+ros2 launch human_detection gesture.launch.py           # chỉ gesture_node (vẫn có ReID và khoá), không quỹ đạo
+```
+
+**Terminal 3: giao diện test** (khung người, ID, xác suất, trạng thái khoá; SPACE ghi clip có đếm 3-2-1, q thoát; clip lưu vào `Human Detection/Dataset/test_cam/`)
+```bash
+cd ~/kiet/human_detect && source ros2_amr_UI-main/install/setup.bash
+gesture_venv/bin/python "Human Detection/Dataset/Dataset_Used/_tools/test_cam_gui.py" "Human Detection/Dataset/test_cam"
+```
+
+**Kiểm tra nhanh** (terminal khác, cũng chạy hai dòng đầu và `source ros2_amr_UI-main/install/setup.bash`)
+```bash
+ros2 topic echo /gesture            # lệnh đã lọc
+ros2 topic hz /image_front          # camera có ảnh không (~30 Hz)
+ros2 topic hz /gesture/raw          # tốc độ nhận diện
+top -o %CPU                         # CPU từng tiến trình
+```
+
+**Bản gesture cũ** (commit `bd21749`: DD-Net v7 8 lớp + ByteTrack; không ReID, không khoá, không quỹ đạo), để trong thư mục riêng, không ảnh hưởng code mới:
+```bash
+# tạo một lần
+cd ~/kiet/human_detect
+git worktree add --detach ../human_detect_v7_cu bd21749
+cd ../human_detect_v7_cu/ros2_amr_UI-main
+source /opt/ros/jazzy/setup.bash
+colcon build --packages-select human_detection
+
+# chạy thay cho Terminal 2 (tắt bản mới trước: cả hai cùng gửi /gesture)
+source /opt/ros/jazzy/setup.bash
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+cd ~/kiet/human_detect_v7_cu/ros2_amr_UI-main && source install/setup.bash
+source ~/kiet/human_detect/gesture_venv/bin/activate    # bắt buộc: bản này không tự trỏ tới venv
+ros2 launch human_detection gesture.launch.py
+```
+Bản cũ làm cử chỉ nào nhận cử chỉ đó, không cần Start. Xoá khi không dùng: `git worktree remove ../human_detect_v7_cu`.
+
+### B. Robot (`vistar@10.1.10.32`)
+
+Robot đã có camera của nhóm phát `/image_front` (15 fps, **không có depth**), nên không cần chạy camera.
+Trên robot **không** đặt `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` (phải thấy được camera và web của nhóm).
+Code ở `~/projects/human_detect`, venv ở `~/gesture_venv`; gói `human_detection` build ngay trong thư mục gói nên `install/` nằm ở `src/human_detection/install`.
+
+**Terminal 1 (laptop → robot): chạy nhận diện**
+```bash
+ssh vistar@10.1.10.32
+source /opt/ros/jazzy/setup.bash
+source ~/gesture_venv/bin/activate
+cd ~/projects/human_detect/ros2_amr_UI-main/src/human_detection && source install/setup.bash
+ros2 launch human_detection people_tracking.launch.py   # hoặc gesture.launch.py (bỏ quỹ đạo)
+```
+
+**Terminal 2 (laptop): xem màn hình robot qua VNC** (x11vnc trên robot ở cổng 5900, màn hình `:1`)
+```bash
+remmina -c vnc://10.1.10.32:5900        # có thu nhỏ màn hình cho vừa laptop
+# hoặc: xtightvncviewer 10.1.10.32:5900   (không thu nhỏ được)
+# nếu mạng chặn cổng 5900: ssh -L 5900:localhost:5900 vistar@10.1.10.32  (giữ mở), rồi remmina -c vnc://localhost:5900
+```
+
+**Terminal 3 (mở NGAY TRÊN màn hình robot, trong cửa sổ VNC): giao diện test**
+```bash
+source /opt/ros/jazzy/setup.bash
+source ~/projects/human_detect/ros2_amr_UI-main/src/human_detection/install/setup.bash
+cd ~/projects/human_detect
+~/gesture_venv/bin/python test_cam_gui.py ~/projects/human_detect/test_cam
+```
+Giao diện phải mở trong terminal trên màn hình robot (qua VNC); mở từ cửa sổ SSH thường sẽ báo lỗi không có màn hình.
+
+**Kiểm tra nhanh trên robot** (qua SSH, sau khi `source /opt/ros/jazzy/setup.bash`)
+```bash
+ros2 topic list | grep -E "image|gesture|people"
+ros2 topic hz /image_front
+ros2 topic echo /gesture
+top -o %CPU
+```
+
+**Lấy clip đã ghi về laptop**
+```bash
+scp -r vistar@10.1.10.32:~/projects/human_detect/test_cam ~/kiet/human_detect/"Human Detection/Dataset/test_cam_robot"
+```
+
+**Cập nhật code mới lên robot** (khi có commit mới trên GitHub của Trang; robot có remote `trang`)
+```bash
+ssh vistar@10.1.10.32
+source /opt/ros/jazzy/setup.bash && source ~/gesture_venv/bin/activate
+cd ~/projects/human_detect && git fetch trang && git merge --ff-only trang/main
+cd ros2_amr_UI-main/src/human_detection
+rm -rf build install log                # bắt buộc nếu commit mới đổi/xoá file config
+colcon build --symlink-install
+python -m pytest test -q                # kiểm tra
+```
+
+**Camera có depth (bản của Trang) trên robot**: đã build riêng, chưa gộp vào gói camera của nhóm. Muốn thử thì tắt camera của nhóm trước, rồi:
+```bash
+source /opt/ros/jazzy/setup.bash
+source ~/projects/human_detect/ros2_amr_UI-main/src/camera/install/setup.bash
+ros2 launch camera camera.launch.py
+```
+Test xong tắt nó và bật lại camera của nhóm. Hai gói cùng tên `camera`: chỉ source MỘT trong hai `install` trong cùng terminal.
+
+### Số hiệu `/gesture` và khoá người chủ
+
+0 MoveForward, 1 Halt, 2 MoveInReverse, 3 Left, 4 Right, 5 None, 6 Start, 7 End.
+Bản mới bật khoá người chủ: phải làm **Start** (giữ 3–4 s) để khoá trước, các lệnh khác mới được gửi; **Halt** luôn có hiệu lực; **End** để nhả khoá.
+Người chủ ra khỏi khung quá 10 s thì phải Start lại.
+
 ## Topic chính
 
 | Topic | Nội dung |

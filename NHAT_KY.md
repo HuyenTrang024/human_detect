@@ -575,6 +575,105 @@ human_detect/
     bảng cử chỉ → vận tốc (`GESTURE_TO_MOTION`), và `apps/robot_control.py`. Các mục cũ nhắc tới những phần này chỉ còn giá trị lịch sử.
     Giữ việc **đọc** `/odom` (tracking và quỹ đạo cần). Hướng dẫn cho bên motion planning: `docs/INTERFACE.md` mục 7.
 
+48. **Kéo bản của Trang về máy kiệt (`766f0a4` → `231d6f9`) và kiểm tra.** Build lại gói phải xoá `build/human_detection` và `install/human_detection`
+    (link cũ tới `bytetrack_person.yaml` đã bị xoá làm `colcon build` lỗi); **trên robot cũng phải làm vậy**. Test 64/64 qua.
+    - **Đo tải trên laptop** (i7-11800H, 16 luồng; `video_publisher` phát clip robot 30 FPS lặp lại + `people_tracking.launch.py`, 1 người, ~30 s):
+      `gesture_node` CPU TB 544% (max 720%), RAM ~600 MB; `trajectory_node` 6%, 75 MB; `/gesture/raw` ~15 Hz (chỉ xử lý ~một nửa số khung 30 FPS).
+      Riêng tracking trên CPU 4 luồng (video `lan_150537`): ByteTrack thuần 13,7 ms/khung, McByte++ có ReID 22,9 ms/khung (ReID thêm ~9 ms).
+      Robot là Intel Core Ultra 5 125U (14 luồng, 30 GB RAM, còn trống ~26 GB): RAM không đáng lo, CPU cần đo thật; nếu chiếm nhiều thì giới hạn `OMP_NUM_THREADS`.
+    - **Lưu ý về `so_sanh.txt`:** khi người đang đi, cả IMM lẫn Kalman đều kém hơn "giả sử đứng yên" (1 s: 0,725 / 0,710 m so với 0,469 m),
+      ngược với `imm_test.txt` (0,385 m so với 0,491 m). Cần hỏi Trang lượt đo nào đúng điều kiện.
+    - **Web HMI trên robot** (`~/projects/ROBOT_HMI`, nhánh `codex/combine-total`, CHƯA commit, chưa build lại web): thêm `Start` (6), `End` (7) vào
+      `packages/contracts/src/gesture.js`, nhãn "Bắt đầu"/"Kết thúc" vào `frontend/src/utils/gestureStatus.js`, sửa 2 test tương ứng (17/12).
+      Trước đó web hiện "Không xác định" khi nhận 6, 7. Chưa chạy được test của web (phải nạp node qua nvm).
+    - Đã chép `test_cam_gui.py` lên robot (`~/projects/human_detect/test_cam_gui.py`) để chạy cửa sổ test ngay trên màn hình robot.
+    - Soạn `KE_HOACH_TEST_ROBOT.md`: phiếu test trên robot (khoảng cách 1–5 m, góc, người mới, ánh sáng, báo động giả, nhiều người) và tên các chỉ số
+      (Accuracy, Recall, Precision, F1, false alarm rate, detection/release latency). Cần thêm case khoá người chủ (Start/End, người chủ ra khỏi khung rồi quay lại).
+
+49. **Đưa bản `231d6f9` lên robot (24/12), chưa chạy node.** `~/projects/human_detect`: `git merge --ff-only trang/main` (trước đó ở `bd21749`, không có file sửa),
+    xoá `build/ install/ log/` của gói rồi `colcon build --symlink-install`: thành công; model vẫn `8875f7b5…`; venv robot có `lap`, scipy 1.11.4, torchvision 0.29.1+cpu;
+    test 64/64 qua trên robot. **Camera của nhóm trên robot (`~/projects/ros2_ws/src/camera`) chưa có depth** (không có `RS2_STREAM_DEPTH`, chỉ `/camera_info`):
+    `/depth_front` sẽ không có, nên `trajectory_node` không định vị được người bằng mét (`collision_risk` ra `UNKNOWN`); cử chỉ và tracking không bị ảnh hưởng.
+
+50. **Cửa sổ test (`test_cam_gui.py`) hiện tracking và khoá người chủ** (đã chép lên robot). Lý do: khi chưa Start, model vẫn chạy cho ứng viên nên thanh
+    xác suất vẫn "nhận" động tác, dễ tưởng khoá không chạy (log robot cho thấy lúc SEARCHING `/gesture` chỉ ra Halt/None, đúng thiết kế).
+    Thêm: khung + nhãn "ID n" của mọi người từ `/people/tracks`, phân biệt bằng màu (xanh lá = người chủ, vàng = ứng viên, cam = đang giơ tay, xám = người khác; lấy từ
+    `/people/target_id`, `/perception/status`), dòng `Khoa: SEARCHING/LOCKED/LOST`, dòng "chan X: chua lam Start"; lượt quay lưu thêm `tracks.jsonl`.
+    Đã thử bằng video `lan_150537` qua `people_tracking.launch.py`: Start → LOCKED (ID 1), End → SEARCHING.
+
+51. **Rà code camera trên robot (25/12, chỉ đọc).** Có 3 nguồn: (1) gói `camera` của nhóm `~/projects/ros2_ws/src/camera` (đang dùng): chỉ luồng màu,
+    **không có depth**, `fps: 15`, `front_camera_info_topic: /camera_info`, có `rear_camera_info_topic`; workspace có **6 file sửa chưa commit** (+288/−39 dòng);
+    (2) bản của Trang `~/projects/human_detect/ros2_amr_UI-main/src/camera`: **có depth** (`front_enable_depth: true`, `/depth_front`, căn theo ảnh màu),
+    `fps: 30`, chưa build; khác bản nhóm 227 dòng (`intel_camera_node.cpp`) và 141 dòng (`camera_handler.cpp`), thiếu các sửa đổi mới của nhóm → không ghi đè được, phải gộp;
+    (3) driver chính thức `realsense2_camera` đã cài trong `/opt/ros/jazzy` (xuất được depth đã căn, nhưng tên topic khác và tranh camera với node của nhóm).
+    Topic đang có trên robot: `/image_front`, `/image_rear`, `/camera_front/camera_info`, `/camera_rear/camera_info`; không có depth, không có `/odom`.
+
+52. **Build gói camera của Trang trên robot, tách riêng, chưa gộp, chưa chạy (25/12).** `~/projects/human_detect/ros2_amr_UI-main/src/camera`:
+    `colcon build --symlink-install` trong thư mục gói (giống cách build `human_detection`), xong trong 11 s, ra
+    `src/camera/install/camera/lib/camera/intel_camera_node`. Cấu hình đã cài: `front_enable_depth: true`, `/depth_front`,
+    `/image_front/camera_info`, `fps: 30`. **Không đụng** gói camera của nhóm (`~/projects/ros2_ws`), không chạy node nào.
+    Lúc build có thể robot đang chạy việc khác của nhóm (chưa kiểm tra); build chỉ ghi vào thư mục của mình.
+    Khi test: tắt camera của nhóm rồi chạy
+    `source /opt/ros/jazzy/setup.bash && source ~/projects/human_detect/ros2_amr_UI-main/src/camera/install/setup.bash && ros2 launch camera camera.launch.py`;
+    test xong tắt và bật lại camera của nhóm. Hai gói cùng tên `camera`: chỉ source MỘT trong hai install trong cùng terminal.
+
+53. **Đo CPU trên laptop, dựng lại bản gesture cũ, ghi lệnh chạy vào README (25/12).**
+    - Đo khi chạy đủ (camera D435i cắm laptop 30 fps + `people_tracking.launch.py` + giao diện test), i7-11800H 16 luồng:
+      `gesture_node` ~630–685% (≈ 6,5–7 luồng), ~620 MB; `test_cam_gui.py` ~190%, 150 MB (chỉ dùng khi test);
+      `intel_camera_node` ~28%, 65 MB; `trajectory_node` ~10%, 120 MB. Cả máy bận ~63%, RAM dùng 7/62 GB.
+    - Bản gesture cũ (trước khi có ReID, khoá người chủ và quỹ đạo) = commit `bd21749` (DD-Net v7 8 lớp + ByteTrack, khoá tắt):
+      `git worktree add --detach ../human_detect_v7_cu bd21749`, build `human_detection` riêng ở đó, không đụng code mới.
+      Chạy thử 30 s: khởi động đúng (`bytetrack_person.yaml`, "Khoa nguoi chu: tat", model md5 `8875f7b5…` = v7).
+      Bản này build không ghi đường dẫn venv vào node, nên phải `source ~/kiet/human_detect/gesture_venv/bin/activate` trước khi launch.
+    - Tắt ReID trên bản mới (không cần về bản cũ): `reid_backend: none` trong `config/mcbytepp_person.yaml` (chưa làm).
+    - README gốc: thêm mục chạy 3 terminal trên laptop, chạy bản cũ, chạy trên robot, VNC.
+
+54. **Báo cáo phần tích hợp (28/12): `bao_cao/BAO_CAO_TICH_HOP.docx` + `.pdf`, 37 trang, 14 hình, 13 bảng.**
+    Cùng khung với báo cáo 3.5.2 (mẫu `m122.docx`), mã dựng ở `~/Documents/bao_cao_ros2_src/tich_hop/` (xem `README.txt` trong đó).
+    Nội dung: kiến trúc 2 node, ROS 2 (topic, QoS, tem thời gian, 2 luồng), McByte++ (Kalman, IoU, Hungarian, ghép 3 lượt, CMC ORB, ReID OSNet-AIN, EdgeTAM),
+    khoá người chủ + quét giơ tay, nối vào cử chỉ, định vị depth + odom, Kalman/IMM (CV, CA, CT), nguy cơ va chạm, tiết kiệm tài nguyên, giao diện topic,
+    triển khai trên xe, trích mã nguồn, hạn chế. Số liệu lấy từ `docs/KIEN_TRUC_CHI_TIET.md`, `KIEN_TRUC.md`, nhật ký (không tự đặt số mới).
+    Hình gốc kèm nguồn: ByteTrack Fig. 2 (arXiv 2110.06864), OSNet Fig. 2 (arXiv 1905.00953), sơ đồ McByte++ (kho mã), xác suất mô hình IMM (kho IMM-Pedestrian-Tracking).
+    Ảnh thật: chạy `live_mcbytepp_test` (CPU, không mask) trên `test_cam/lan_150537/video.mp4`: 423 khung, 417 có người, 1 ID, không đổi ID; YOLO 18,0 ms, ReID + ghép 9,3 ms.
+    Bìa ghi "6. Nhận dạng / 6.4 ..." giống báo cáo cử chỉ (đoán, cần xác nhận mã công việc); tên thành viên để trống.
+    Tải 15 bài báo gốc vào `bao_cao/tai_lieu_goc/` (danh sách trong `DANH_SACH.md`).
+55. **Viết lại phần lý thuyết báo cáo tích hợp theo cách trình bày của bài báo gốc (28/12): 47 trang, 20 hình, 15 bảng, 44 công thức.**
+    - ROS 2 (theo Macenski 2022): các lớp rclpy → rcl → rmw → DDS, topic/service/action, các chính sách QoS (reliability, durability, history); thêm bảng QoS thật của mô-đun (ảnh: best effort, keep last 1; depth/odom: `sensor_data`; kết quả: reliable, 10).
+    - Theo dõi: trạng thái Kalman của SORT [u, v, s, r, u̇, v̇, ṡ] và bản 8 số trong mã; IoU + Hungarian, IoU_min; DeepSORT (Mahalanobis, ngưỡng 9,4877, cosine với 100 mẫu, cascade); mã giả BYTE (Thuật toán 1); CMC có điều kiện của McByte++ (affine ORB + RANSAC, thu nhỏ ảnh 4 lần, giữ ước lượng tin cậy gần nhất; mã: co giãn 0,70–1,40, dịch ≤ 25% ảnh; biến đổi trạng thái `I4 ⊗ A`).
+    - OSNet: Lite 3×3, khối dư đa tỉ lệ, cổng AG + đạo hàm, bảng kiến trúc (2,2M tham số); OSNet-AIN: IN, tìm kiến trúc bằng Gumbel-Softmax; ReID của McByte++ (công thức 4–7, tốt nhất của nhau, chốt trễ); EdgeTAM (2D Spatial Perceiver), mc/mf và công thức sửa chi phí.
+    - Stereo: z = f·B/d, sai số ∝ z² (Keselman 2017) làm cơ sở cho σ = σ0 + k·Z².
+    - IMM (theo báo cáo Eliassen và cộng sự): phương trình liên tục CV/CA/CT, rời rạc hoá e^{AT}, Van Loan, Q của CA, ω suy từ v và a, đủ 4 bước có số hạng bất đồng, log-likelihood.
+    - Thêm 6 hình gốc (ROS 2 Fig. 1–2, OSNet Fig. 3–4, McByte++ Fig. 2, EdgeTAM Fig. 3). Sửa tên tài liệu IMM thành "Pedestrian motion estimation using EKF-, iEKF-, and UKF-based IMM estimators".
+    - Hình/bảng/công thức/mục trong `content.py` giờ tự đánh số: viết `{H:tên_ảnh}`, `{B:khoá}`, `{E:khoá}`, `{M:khoá}`. Không thay đổi số liệu cũ.
+56. **Sửa cách trình bày công thức trong báo cáo tích hợp (28/12, user chê kiểu viết một dòng `a / ‖a‖, (1/N)·∑...` khó đọc): 49 trang.**
+    - Phân số viết thành tử/mẫu thật, dấu ngã/chấm đặt trên chữ, chuẩn ‖x‖ và căn bậc hai đúng ký hiệu; mỗi công thức một dòng (nhiều dòng chung một số).
+    - Mỗi công thức nằm trong bảng ẩn viền 3 cột (công thức ở giữa, số bên phải) để hiển thị cỡ đầy đủ; tên hàm (sim, avg, exp, log) để chữ đứng.
+    - Cú pháp trong `content.py`: `\f{tử}{mẫu}`, `\t{x}` (ngã), `\d{x}` (chấm), `\n{x}` (‖x‖), `\r{x}` (căn), `;;` xuống dòng. Không đổi số liệu.
+57. **Đo tài nguyên trên robot (28/12, 15:38–15:43, chạy cùng camera depth của Trang).** Máy có 14 lõi. `gesture_node` dùng 85–92% của 1 lõi
+    (≈ 6% cả máy), RAM 573–609 MB; `intel_camera_node` 27–29%; `trajectory_node` 7,5–8%. Phần của mình tổng ≈ 9% CPU, 0,8 GB RAM; cả máy dùng 22–42%.
+    **`/people/tracks` chỉ 2,2–2,7 Hz khi có người** (`/perception/status` báo 1–3 fps): bị nghẽn ở một luồng. Cần xử lý tốc độ trước khi test gesture/ReID.
+    Chưa lấy được chi tiết thời gian từng bước (ms), lệnh để lấy:
+    `ros2 topic echo /perception/status --once --full-length | sed -n "s/^data: '\(.*\)'$/\1/p" | python3 -m json.tool`.
+58. **Sửa báo cáo camera 3.4.3 và 3.5 cho thống nhất (28/12, theo phiếu nhận xét: lệch thời điểm chụp, tên hàm đọc ảnh, kích thước ảnh, số hình/giây; thêm mã nguồn đầy đủ).**
+    - Chuẩn chung: lớp `CameraHandling` **đang chạy trên robot** (`~/projects/ros2_ws/src/camera`, bản sao ở scratchpad `cam_full/`): 640×360, 15 fps,
+      một hàng đợi 5 ảnh, `get_latest_frame`, `get_new_frame(timeout_ms=100)`, `get_intrinsics(K,D)` và `get_intrinsics(rs2_intrinsics&)`, hàm tạo nhận `rs2::context`,
+      chờ khung 200 ms, 3 s không có ảnh thì dừng để node mở lại; nhãn thời gian: miền SYSTEM_TIME/GLOBAL_TIME → giờ của SDK, còn lại → giờ máy; C++17.
+      Báo cáo 3.4.3 bản Trang gửi (có phụ lục) lại tả bản SLAM (`slam/camera_handler`, 640×480@30, bộ đệm hai lớp, `get_frame_near`, `start_external`, `push_frame`, chờ 5 s).
+    - `3.4.3.Camera algorithm report(3)_sua.docx/.pdf` (29 trang): sửa Bảng 1, 2, 4, 5, các mục 2.4.1–2.4.3, 2.5.1–2.5.2, 2.5.4–2.5.7, Thuật toán 1–2, kết luận;
+      giữ nguyên lý thuyết SDK (miền thời gian, Theil–Sen, cơ chế đồng bộ của SDK). Vẽ lại Hình 5–10 (cùng kiểu màu cũ), bỏ Hình 11 cũ (ví dụ `get_frame_near`),
+      Hình 12 → 11. Phụ lục A.1/A.2 thay bằng mã robot (82 + 199 dòng) kèm giải thích theo số dòng. Tài liệu [12] đổi sang ISO/IEC 14882:2017. Cập nhật mục lục, số trang.
+    - `3.5_..._sua.docx/.pdf` (45 trang, từ bản gộp gốc): mục 2.3 vốn đúng với robot, chỉ thêm tên hàm (`CameraHandling`, `start`, `pollAndPublish`, `is_running`,
+      `get_latest_frame`, trường `timestamp`), ô 3.5.2 của Bảng 2.1.2 ghi tên tệp; thêm "PHỤ LỤC. MÃ NGUỒN CHƯƠNG TRÌNH DRIVER CAMERA" và mục lục. User thấy 8 tệp là thừa (sau còn thêm mã động cơ, LiDAR) → chỉ giữ `intel_camera_node.hpp/.cpp` (524 dòng), `camera_handler` dẫn chiếu sang phụ lục 3.4.3; tên mục ngắn `PL.1. include/intel_camera_node.hpp`; bỏ chữ "toàn văn". 38 trang.
+      Bỏ cách cũ (thêm mục 2.3.6 so sánh hai bản). Động cơ (3.5.1) và LiDAR/IMU (3.5.3) chưa thêm phụ lục (người khác viết).
+    - Script: `~/Documents/bao_cao_ros2_src/sua_camera/` (`sua343.py`, `sua35b.py`, `pages.py` tính số trang mục lục, `mk.py` + `.dot` vẽ hình). PDF dựng bằng `x2t.sh`.
+
+59. **App Android chụp ảnh từ RealSense để thu dữ liệu biển báo (29/12, mảng mới: nhận diện biển báo).** User muốn cắm D435i vào điện thoại qua OTG thay vì cầm laptop.
+    - APK: `~/Documents/realsense_android/ChupAnh_RealSense.apk` (17,6 MB, arm64, Android 7+, package `com.kiet.chupanh`). Chưa thử trên điện thoại thật.
+    - Mã: module `examples/chupanh` trong `~/Documents/realsense_android/librealsense/wrappers/android` (librealsense v2.59.2). Chỉ bật luồng màu RGB8 15 fps; nút đổi 640×360 / 1280×720 / 1920×1080; nút CHỤP hoặc phím âm lượng; "Liên tục" = 2 ảnh/giây; lưu JPEG 95 vào `Pictures/RealSense_BienBao/BB_<thời gian>.jpg`.
+    - Build lại: `cd` vào thư mục wrapper trên, `GRADLE_OPTS=-Djava.net.preferIPv4Stack=true ~/Documents/realsense_android/gradle-8.11.1/bin/gradle :examples:chupanh:assembleRelease`.
+    - Đã sửa trong mã Intel: `Option.java` dòng 101 thừa `;` (lỗi biên dịch); `abiFilters` chỉ còn `arm64-v8a`. App phải khai `ndkVersion` thì Gradle mới strip `librealsense2.so` (218 MB → 15 MB).
+    - Lỗi môi trường: mạng LAN không có IPv6 nên curl/Gradle/`sdkmanager` treo; phải ép IPv4 (`curl -4`, `-Djava.net.preferIPv4Stack=true`). `sdkmanager` mới gọi `android-cli` (bỏ qua cờ Java) nên NDK r28 và CMake 3.22.1 phải tải zip tay vào `~/Android/Sdk/ndk/28.0.13004108` và `~/Android/Sdk/cmake/3.22.1`.
+
 ## Trạng thái hiện tại
 
 - [x] ROS 2 Jazzy cài xong; thư viện Python nằm trong venv `~/gesture_venv`
@@ -602,6 +701,10 @@ human_detect/
 - [x] Đổi `KEYPOINT_DIR` mặc định trong `gesture/config.py` sang `data/keypoints_v3` (mục 31)
 - [ ] Quay thêm MoveForward của S13, S14 (hoặc người mới) và đánh giá `v2`, `v3` trên cùng một tập test
 - [ ] Đo FPS/CPU toàn pipeline (v7 + McByte++, không mask) **trên máy của robot**: xem `/perception/status`
+- [ ] Test trên robot theo `KE_HOACH_TEST_ROBOT.md` (thêm case khoá người chủ Start/End) (mục 48)
+- [ ] Test camera có depth (bản của Trang, đã build, mục 52) để `trajectory_node` có quỹ đạo; còn thiếu `/odom`
+- [ ] Gộp phần depth của Trang vào gói camera của nhóm (chưa làm, chờ quyết định; nhóm có 6 file sửa chưa commit, mục 51)
+- [ ] Commit hoặc báo nhóm web phần sửa Start/End trong `ROBOT_HMI` trên robot, rồi build lại web (mục 48)
 - [ ] Chạy thử code sau khi chia lại thư mục: `python -m training...` / `apps...` (mục 25) và `colcon build` + `gesture.launch.py` (mục 26)
 - [x] Viết `docs/INTERFACE.md` cho web/backend (mục 27); [ ] báo nhóm web/backend dùng bảng số hiệu 0–7 (`Start` 6, `End` 7)
 - [x] Khoá người chủ: từng tắt (mục 22), **nay bật lại**, `Start` để khoá, `End` để nhả (mục 40)
